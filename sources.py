@@ -389,7 +389,7 @@ SITES = {
         ('#fef9c3', '#a16207', '#713f12'),
         {
             'type': 'feed', 'format': 'rss', 'when': 'pubdate',
-            'include': r"\b(Tempe|Mesa|Chandler|Gilbert|Scottsdale|Phoenix|Guadalupe|Ahwatukee)\b",
+            'include': r"\b(Tempe|Mesa|Chandler|Gilbert|Scottsdale|Phoenix|Guadalupe|Ahwatukee|Sun Lakes)\b",
             'exclude': r"\bMIM\b|Musical Instrument Museum|\bGlendale\b",   # owner: MIM too pricey for regular family outings
         },
     ),
