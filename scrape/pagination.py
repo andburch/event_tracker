@@ -369,8 +369,19 @@ def scrape_with_pagination(
     except OSError as e:
         log.warning(f"Artifact dir prep failed: {e}")
 
+    # Feed sources (RSS/iCal): parsed directly, no HTML cleaning and no LLM (scrape/feeds.py)
+    if pagination_type == 'feed':
+        from scrape.feeds import fetch_feed_events
+        t0 = time.time()
+        all_events, fstats = fetch_feed_events(key, start_url, pagination_config)
+        print(f"  feed: {fstats['items']} items in {fstats['feeds']} feed(s) -> {len(all_events)} events "
+              f"(filtered {fstats['filtered']}, out of range {fstats['out_of_range']}, duplicates {fstats['duplicates']}, "
+              f"undated {fstats['undated']}" + (f", ERRORS {len(fstats['errors'])}" if fstats['errors'] else '') + ")")
+        page_stats.append({'page': 1, 'url': start_url, 'events': len(all_events), 'text_chars': 0,
+                           'duration': round(time.time() - t0, 1), 'feed': fstats})
+
     # Special handling for LLM pagination (loop-based, not generator)
-    if pagination_type == 'llm':
+    elif pagination_type == 'llm':
         current_url = start_url
         visited = set()
         page_num = 0

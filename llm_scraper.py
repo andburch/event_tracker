@@ -366,6 +366,10 @@ def main():
             total_added += added
             if not success:
                 failed_sites.append(key)
+            elif error is None and (pagination_config or {}).get('type') == 'feed':
+                from scrape.feeds import LAST_ERRORS
+                if LAST_ERRORS.get(key):   # some of the source's feeds failed: record it, but keep the events
+                    error = f"partial: {len(LAST_ERRORS[key])} feed(s) failed: " + ' | '.join(LAST_ERRORS[key])[:400]
 
             print(f"  -> {added} new events added ({found} found) in {duration:.0f}s")
 
@@ -391,7 +395,13 @@ def main():
 
         # Exit non-zero only for a systemic failure (every site errored, or the
         # whole run found nothing) so one flaky site doesn't page every day.
-        exit_code = 1 if (len(failed_sites) == len(keys) or total_found == 0) else 0
+        # Feed sources work without Groq, so they must not mask a dead LLM pipeline: also fail if
+        # every LLM-path site in the run failed.
+        llm_keys = [k for k in keys if (SITES[k][7] or {}).get('type') != 'feed']
+        llm_all_failed = bool(llm_keys) and all(k in failed_sites for k in llm_keys)
+        if llm_all_failed:
+            print(f"ALL LLM SITES FAILED ({len(llm_keys)}): the LLM pipeline is down even if feed sources worked")
+        exit_code = 1 if (len(failed_sites) == len(keys) or total_found == 0 or llm_all_failed) else 0
 
     finally:
         close_driver()

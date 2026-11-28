@@ -424,4 +424,16 @@ When adding a new scraper, confirm:
 
 If the model makes the **same systematic mistake** on one site, add a one-line note for that site key to `SITE_HINTS` in `sources.py`. It's appended to the extraction prompt for that site only. Confirm the error in `debug_artifacts/<key>/` first, keep it to one sentence, and re-test to check it helps.
 
+## Feed sources (RSS / iCal): check this first
+
+If the site publishes an events feed, use it instead of the LLM: `'type': 'feed'` in the SITES pagination slot. The feed is read by `scrape/feeds.py`, with no LLM and no trim pattern (set `TRIM_PATTERNS[key] = None`). Example:
+
+```python
+'audubon': ('Desert Rivers Audubon', 'https://desertriversaudubon.org/events/list/?ical=1',
+            False, 0, 1, 'The Events Calendar iCal export', (colors...),
+            {'type': 'feed', 'format': 'ics'}),
+```
+
+Options: `format` (`rss`/`ics`), `feeds` (several URLs, each optionally with a default `venue`), `include`/`exclude` (regexes on title+description / title), `when: 'pubdate'` (RSS item date = event start), `days_ahead` (default 120), `delay` between feeds (default 2s). Where to look: `/events/list/?ical=1` (WordPress The Events Calendar), `/calendar/RSS` (Wild Apricot), `/rss?locations=ID` (Communico), `/Home/Components/RssFeeds/RssFeed/View?ctID=6&cateIDs=N` (CivicPlus). Not suitable: Google Calendar iCal (recurring events come as RRULEs, which aren't expanded). Feed sources go in the "every day" line of `scripts/weekly_scrape.sh`, since they're free.
+
 If the links are wrong (the model attaches a neighbouring event's link), use `LINK_FROM_TEXT` in `sources.py` instead, e.g. `'scottsdale': {'position': 'before', 'label': 'More Info'}`. After extraction, each event's url is taken from the page text: the first link above (`before`) or below (`after`) its title line, optionally only on lines starting with `label`. No extra LLM calls.

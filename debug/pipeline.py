@@ -543,6 +543,19 @@ def main():
         u.list_sources()
         return
 
+    if args.key and args.key != 'list':
+        from sources import SITES
+        entry = SITES.get(args.key)
+        if entry and len(entry) > 7 and (entry[7] or {}).get('type') == 'feed':
+            # Feed sources skip fetch/clean/chunk/LLM: show exactly what the feed reader produces.
+            from scrape.feeds import fetch_feed_events
+            evs, st = fetch_feed_events(args.key, entry[1], entry[7])
+            for e in evs:
+                print(f"  {e['date']} {e.get('time') or 'TBA':>8}  {e['title'][:60]:60}  {e.get('venue') or ''}"[:140])
+            print(f"\n  {len(evs)} events  |  stats: {st}")
+            print(f"  raw feeds saved under debug_artifacts/{args.key}/feed_*.xml|ics")
+            return
+
     import config
     if args.provider == 'both':
         providers = ['groq', 'ollama']

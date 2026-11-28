@@ -162,7 +162,16 @@ if __name__ == '__main__':
             url = url.format_map(_PassThrough(
                 today=_today(), plus90=_plus90(), today_long=_today_long(),
             ))
-            run_test(name, url, use_sel, wait, max_pages, note, dump=dump, site_key=key)
+            pag = entry[7] if len(entry) > 7 else None
+            if pag and pag.get('type') == 'feed':        # feed source: no LLM, print what the feed yields
+                from scrape.feeds import fetch_feed_events
+                print(f"\n=== {name} (feed: {pag.get('format', 'rss')}) ===")
+                evs, st = fetch_feed_events(key, url, pag)
+                for e in evs:
+                    print(f"  {e['date']} {e.get('time') or 'TBA':>8}  {e['title'][:70]}" + (f"  -> {e['end_date']}" if e.get('end_date') else ''))
+                print(f"  {len(evs)} events; stats: {st}")
+            else:
+                run_test(name, url, use_sel, wait, max_pages, note, dump=dump, site_key=key)
             if key != keys[-1]:
                 time.sleep(3)
 

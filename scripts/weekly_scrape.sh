@@ -12,10 +12,12 @@ case "$(date +%u)" in
   4) KEYS="chandler_center mesa_arts scottsdale_arts asu_kerr tca" ;;
   # downtown_tempe and changing_hands are paused (not deleted): both block this
   # server's IP (see CHANGELOG 2026-11-24). Add them back here to re-enable.
-  5) KEYS="sweet_basil farm_south_mtn summerwinds" ;;
+  5) KEYS="sweet_basil farm_south_mtn summerwinds ua_extension" ;;
   6) KEYS="az_mushroom az_worm_farm backcountry_hunters az_flycasters" ;;
-  7) KEYS="rak evac" ;;
+  7) KEYS="rak evac heatsync idea_museum idea_museum_free" ;;
 esac
+# Feed sources (RSS/iCal) use no LLM calls, so they run every day.
+KEYS="$KEYS tempe_gov aba mcld audubon aznps"
 
 echo "[$(date -Iseconds)] weekly_scrape: $KEYS"
 exec docker compose --profile scraper run --rm scraper python llm_scraper.py $KEYS

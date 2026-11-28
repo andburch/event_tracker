@@ -362,6 +362,92 @@ SITES = {
             'wait_after_click': 3,
         },
     ),
+
+    # --- Feed sources: read straight from RSS/iCal, no LLM (scrape/feeds.py) ---
+    'tempe_gov': (
+        'City of Tempe',
+        'https://www.tempe.gov/Home/Components/RssFeeds/RssFeed/View?ctID=6&cateIDs=15',
+        False, 0, 1, 'RSS category feeds (pages 403 to scripts; feeds are open). Same feeds the old Valley Events app used',
+        ('#e0e7ff', '#4f46e5', '#312e81'),
+        {
+            'type': 'feed', 'format': 'rss',
+            # Community Events also carries city meetings; skip those and "Museum Closed" notices
+            'exclude': r"^Museum Closed$|\b(Meeting|Commission|Hearing Officer|Advisory Board|Subcommittee|Council)\b(?!.*Chorus)",
+            # Title carries the date: "Lowrider Stories (12/03/2026 6:30 PM - 8:30 PM)". Category -> default venue.
+            'feeds': [{'url': f'https://www.tempe.gov/Home/Components/RssFeeds/RssFeed/View?ctID=6&cateIDs={c}', 'venue': v}
+                      for c, v in [(15, ''), (267, ''), (29, 'Tempe Public Library'), (129, 'Tempe Public Library'),
+                                   (140, ''), (338, 'Tempe Public Library'), (34, 'Tempe Center for the Arts'),
+                                   (310, 'Tempe Center for the Arts'), (311, 'Tempe Center for the Arts'),
+                                   (36, 'Tempe History Museum'), (125, 'Tempe Town Lake'), (313, 'Mill Avenue, Tempe'),
+                                   (321, 'Kiwanis Park, Tempe')]],
+        },
+    ),
+    'aba': (
+        'Arizona Bluegrass Association',
+        'https://aba18.wildapricot.org/calendar/RSS',
+        False, 0, 1, 'Wild Apricot RSS: one item per jam session; pubDate = start time. Statewide, so filtered to nearby towns',
+        ('#fef9c3', '#a16207', '#713f12'),
+        {
+            'type': 'feed', 'format': 'rss', 'when': 'pubdate',
+            'include': r"\b(Tempe|Mesa|Chandler|Gilbert|Scottsdale|Phoenix|Guadalupe|Ahwatukee)\b",
+            'exclude': r"\bMIM\b|Musical Instrument Museum|\bGlendale\b",   # owner: MIM too pricey for regular family outings
+        },
+    ),
+    'mcld': (
+        'Maricopa County Library (Southeast Regional, Guadalupe)',
+        'https://events.mcldaz.org/rss?locations=1030',
+        False, 0, 1, 'Communico RSS, one feed per branch (?locations=ID). Date/time in the description',
+        ('#ecfccb', '#4d7c0f', '#365314'),
+        {
+            'type': 'feed', 'format': 'rss',
+            'feeds': [{'url': 'https://events.mcldaz.org/rss?locations=1030', 'venue': 'Southeast Regional Library, Gilbert'},
+                      {'url': 'https://events.mcldaz.org/rss?locations=1025', 'venue': 'Guadalupe Library'}],
+        },
+    ),
+    'audubon': (
+        'Desert Rivers Audubon',
+        'https://desertriversaudubon.org/events/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal export (one VEVENT per event)',
+        ('#e0f2fe', '#0369a1', '#0c4a6e'),
+        {'type': 'feed', 'format': 'ics'},
+    ),
+    'aznps': (
+        'Arizona Native Plant Society (Phoenix)',
+        'https://aznps.com/events/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal export; statewide, filtered to Phoenix chapter',
+        ('#dcfce7', '#15803d', '#14532d'),
+        {'type': 'feed', 'format': 'ics', 'include': r"\bPhoenix\b"},
+    ),
+
+    # --- Added 2026-11-28 from the event-sources research topic (LLM path) ---
+    'heatsync': (
+        'HeatSync Labs',
+        'https://calendar.google.com/calendar/embed?wkst=1&ctz=America%2FPhoenix&mode=AGENDA&showTitle=0&showNav=0&showDate=0&showPrint=0&showTabs=0&showCalendars=0&showTz=0&src=heatsynclabs.org_p9rcn09d64q56m7rg07jptmrqc%40group.calendar.google.com',
+        True, 10, 1, 'Google Calendar embed (AGENDA mode), same as evac. Its iCal uses RRULEs, which the feed reader does not expand',
+        ('#f5f3ff', '#6d28d9', '#4c1d95'),
+        None,
+    ),
+    'idea_museum': (
+        'i.d.e.a. Museum',
+        'https://www.ideamuseum.org/workshops',
+        False, 0, 1, 'ARTdynamix CMS (same vendor as mesa_arts); workshop list in plain HTML',
+        ('#fff1f2', '#be123c', '#881337'),
+        None,
+    ),
+    'idea_museum_free': (
+        'i.d.e.a. Museum (free days)',
+        'https://www.ideamuseum.org/events-and-free-admission-days',
+        False, 0, 1, 'Free family nights / free admission days',
+        ('#fff1f2', '#be123c', '#881337'),
+        None,
+    ),
+    'ua_extension': (
+        'UA Cooperative Extension (Maricopa)',
+        'https://extension.arizona.edu/local-offices/maricopa-county/calendar',
+        False, 0, 2, 'Drupal calendar list, ?page=N',
+        ('#fef2f2', '#ab0520', '#0c234b'),
+        {'type': 'url_param', 'param_name': 'page', 'start_index': 0},
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -497,7 +583,19 @@ TRIM_PATTERNS = {
     'evac':                None,  # Content is mostly event descriptions, minimal boilerplate
 
     # Arizona Flycasters — ClubExpress search/filter panel + day-of-week header
-    'az_flycasters':       "\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\n"
+    'az_flycasters':       "\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\n",
+
+    # Feed sources: no HTML text, nothing to trim
+    'tempe_gov':           None,
+    'aba':                 None,
+    'mcld':                None,
+    'audubon':             None,
+    'aznps':               None,
+    # Checked 2026-11-28: cleaned text opens directly with events
+    'heatsync':            None,
+    'idea_museum':         None,
+    'idea_museum_free':    None,
+    'ua_extension':        None,
 }
 
 # ---------------------------------------------------------------------------
