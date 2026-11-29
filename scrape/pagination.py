@@ -348,9 +348,10 @@ def scrape_with_pagination(
         pagination_config: Pagination configuration dict or None for default LLM pagination
     
     Returns:
-        List of event dictionaries extracted from all pages
+        (events, warnings): event dicts from all pages, and messages for partial failures
     """
     all_events = []
+    warnings = []      # partial failures (a page or feed failed but others worked): recorded on the run
     page_stats = []  # per-page: {page, url, events, text_chars, duration}
 
     # Default to LLM pagination if no config provided
@@ -374,8 +375,9 @@ def scrape_with_pagination(
         from scrape.feeds import fetch_feed_events
         t0 = time.time()
         all_events, fstats = fetch_feed_events(key, start_url, pagination_config)
+        warnings += [f"feed failed: {e}" for e in fstats['errors']]
         print(f"  feed: {fstats['items']} items in {fstats['feeds']} feed(s) -> {len(all_events)} events "
-              f"(filtered {fstats['filtered']}, out of range {fstats['out_of_range']}, duplicates {fstats['duplicates']}, "
+              f"(out of range {fstats['out_of_range']}, duplicates {fstats['duplicates']}, "
               f"undated {fstats['undated']}" + (f", ERRORS {len(fstats['errors'])}" if fstats['errors'] else '') + ")")
         page_stats.append({'page': 1, 'url': start_url, 'events': len(all_events), 'text_chars': 0,
                            'duration': round(time.time() - t0, 1), 'feed': fstats})
@@ -438,6 +440,7 @@ def scrape_with_pagination(
                 print(f"\n    ERROR on page {page_num}: {e}")
                 if page_num == 1:
                     raise
+                warnings.append(f"page {page_num} failed: {e}")
                 break
 
     else:
@@ -483,6 +486,7 @@ def scrape_with_pagination(
             print(f"\n    ERROR during pagination: {e}")
             if not all_events:
                 raise
+            warnings.append(f"pagination stopped early: {e}")
 
     # Write scrape-side summary (DB-side stats appended by scrape_and_save)
     try:
@@ -500,4 +504,4 @@ def scrape_with_pagination(
     except Exception as e:
         log.warning(f"Run summary write failed: {e}")
 
-    return all_events
+    return all_events, warnings

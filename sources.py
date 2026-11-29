@@ -371,8 +371,6 @@ SITES = {
         ('#e0e7ff', '#4f46e5', '#312e81'),
         {
             'type': 'feed', 'format': 'rss',
-            # Community Events also carries city meetings; skip those and "Museum Closed" notices
-            'exclude': r"^Museum Closed$|\b(Meeting|Commission|Hearing Officer|Advisory Board|Subcommittee|Council)\b(?!.*Chorus)",
             # Title carries the date: "Lowrider Stories (12/03/2026 6:30 PM - 8:30 PM)". Category -> default venue.
             'feeds': [{'url': f'https://www.tempe.gov/Home/Components/RssFeeds/RssFeed/View?ctID=6&cateIDs={c}', 'venue': v}
                       for c, v in [(15, ''), (267, ''), (29, 'Tempe Public Library'), (129, 'Tempe Public Library'),
@@ -385,12 +383,10 @@ SITES = {
     'aba': (
         'Arizona Bluegrass Association',
         'https://aba18.wildapricot.org/calendar/RSS',
-        False, 0, 1, 'Wild Apricot RSS: one item per jam session; pubDate = start time. Statewide, so filtered to nearby towns',
+        False, 0, 1, 'Wild Apricot RSS: one item per jam session; pubDate = start time. Statewide, so far-away towns are excluded',
         ('#fef9c3', '#a16207', '#713f12'),
         {
             'type': 'feed', 'format': 'rss', 'when': 'pubdate',
-            'include': r"\b(Tempe|Mesa|Chandler|Gilbert|Scottsdale|Phoenix|Guadalupe|Ahwatukee|Sun Lakes)\b",
-            'exclude': r"\bMIM\b|Musical Instrument Museum|\bGlendale\b",   # owner: MIM too pricey for regular family outings
         },
     ),
     'mcld': (
@@ -416,7 +412,7 @@ SITES = {
         'https://aznps.com/events/list/?ical=1',
         False, 0, 1, 'The Events Calendar iCal export; statewide, filtered to Phoenix chapter',
         ('#dcfce7', '#15803d', '#14532d'),
-        {'type': 'feed', 'format': 'ics', 'include': r"\bPhoenix\b"},
+        {'type': 'feed', 'format': 'ics'},
     ),
 
     # --- Added 2026-11-28 from the event-sources research topic (LLM path) ---
@@ -626,4 +622,21 @@ LINK_FROM_TEXT = {
     # BeWith list view: "More Info [url]" sits ABOVE each title. Models took the next
     # event's link ~90% of the time, even with a prompt hint (Nov 2026: 23/271 right; relink 269/271).
     'scottsdale': {'position': 'before', 'label': 'More Info'},
+}
+
+
+# ---------------------------------------------------------------------------
+# EVENT_FILTERS: per-source event filters, applied to EVERY source type (LLM or feed) before saving
+# (scrape/core.apply_event_filters). Regexes are matched against title + description + venue.
+#   'exclude': drop matching events.  'include': keep only matching events.
+# For location filters prefer 'exclude' (far-away places): events that list no location stay in.
+# ---------------------------------------------------------------------------
+EVENT_FILTERS = {
+    # City calendar's Community Events category also carries city meetings and "Museum Closed" notices
+    'tempe_gov': {'exclude': r"^Museum Closed$|\b(Meeting|Commission|Hearing Officer|Advisory Board|Subcommittee|Council)\b(?!.*Chorus)"},
+    # Statewide calendar: drop far-away places (some items, e.g. the Chandler Home Grown festival, list no
+    # location, so a nearby-town 'include' dropped them). MIM: owner finds it too pricey for family outings.
+    'aba': {'exclude': r"\b(Yuma|Show Low|Payson|Cave Creek|Glendale|Apache Junction|Wickenburg|Webb Center|Tucson|Toole|Lake Havasu|Colorado|Prescott|Flagstaff|Sedona)\b|\bMIM\b|Musical Instrument Museum"},
+    # Statewide society: Phoenix chapter only
+    'aznps': {'include': r"\bPhoenix\b"},
 }

@@ -102,6 +102,11 @@ def run_test(name, start_url, use_selenium=False, wait=5, max_pages=3,
         if current_url:
             time.sleep(2)
 
+    if site_key:
+        from scrape.core import apply_event_filters
+        all_events, dropped = apply_event_filters(site_key, all_events)
+        if dropped:
+            print(f"\n  filtered out {dropped} event(s) (EVENT_FILTERS)")
     print(f"\n  TOTAL: {len(all_events)} events across {page_num} page(s)")
     no_url = sum(1 for e in all_events if not e.get('url'))
     if no_url:
@@ -164,12 +169,9 @@ if __name__ == '__main__':
             ))
             pag = entry[7] if len(entry) > 7 else None
             if pag and pag.get('type') == 'feed':        # feed source: no LLM, print what the feed yields
-                from scrape.feeds import fetch_feed_events
+                from scrape.feeds import show_feed
                 print(f"\n=== {name} (feed: {pag.get('format', 'rss')}) ===")
-                evs, st = fetch_feed_events(key, url, pag)
-                for e in evs:
-                    print(f"  {e['date']} {e.get('time') or 'TBA':>8}  {e['title'][:70]}" + (f"  -> {e['end_date']}" if e.get('end_date') else ''))
-                print(f"  {len(evs)} events; stats: {st}")
+                show_feed(key, url, pag)
             else:
                 run_test(name, url, use_sel, wait, max_pages, note, dump=dump, site_key=key)
             if key != keys[-1]:

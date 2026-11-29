@@ -12,8 +12,7 @@ Config keys (all optional except 'format'):
                   events). If omitted, the source's start URL is the only feed.
     'when':       RSS only. 'text' (default): find the date/time in the item title, else its description.
                   'pubdate': the item's pubDate IS the event start (some calendars publish it that way).
-    'include':    regex; keep only items whose title + description match (e.g. town names).
-    'exclude':    regex; drop items whose title matches (e.g. meetings).
+    (To filter events by text, e.g. towns or meetings, use EVENT_FILTERS in sources.py: it applies to all sources.)
     'days_ahead': drop events starting more than this many days out (default 120).
     'delay':      seconds between a source's feeds (default 2).
     'venue':      default venue for all items (a feed's own 'venue' or an iCal LOCATION wins).
@@ -32,7 +31,6 @@ import requests
 
 log = logging.getLogger(__name__)
 LOCAL_TZ = ZoneInfo('America/Phoenix')
-LAST_ERRORS: dict[str, list[str]] = {}   # key -> feed errors from the latest fetch (llm_scraper records them)
 _UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
        '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36')
 _MONTHS = {m: i for i, m in enumerate(
@@ -248,12 +246,10 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
     if fmt not in ('rss', 'ics'):
         raise ValueError(f"{key}: feed format must be 'rss' or 'ics', not {fmt!r}")
     feeds = cfg.get('feeds') or [start_url]
-    include = re.compile(cfg['include'], re.I) if cfg.get('include') else None
-    exclude = re.compile(cfg['exclude'], re.I) if cfg.get('exclude') else None
     today = datetime.now(LOCAL_TZ).date()
     horizon = today + timedelta(days=int(cfg.get('days_ahead', 120)))
 
-    stats = dict(feeds=len(feeds), items=0, kept=0, filtered=0, out_of_range=0, undated=0,
+    stats = dict(feeds=len(feeds), items=0, kept=0, out_of_range=0, undated=0,
                  recurring_skipped=0, duplicates=0, errors=[])
     events, seen, raws = [], set(), []
     for n, f in enumerate(feeds):
@@ -277,12 +273,6 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
         stats['undated'] += undated
         stats['recurring_skipped'] += recurring
         for ev in items:
-            if include and not include.search(f"{ev['title']}\n{ev.get('description') or ''}\n{ev.get('venue') or ''}"):
-                stats['filtered'] += 1
-                continue
-            if exclude and exclude.search(ev['title']):
-                stats['filtered'] += 1
-                continue
             start = date.fromisoformat(ev['date'])
             last = date.fromisoformat(ev['end_date']) if ev.get('end_date') else start
             if last < today or start > horizon:
@@ -294,7 +284,6 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
                 continue
             seen.add(k)
             events.append(ev)
-    LAST_ERRORS[key] = stats['errors']
     if len(stats['errors']) == len(feeds):
         raise RuntimeError(f"all {len(feeds)} feed(s) failed: " + ' | '.join(stats['errors'])[:500])
     stats['kept'] = len(events)
@@ -307,3 +296,14 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
     except Exception as e:
         log.warning(f"feed artifact write failed: {e}")
     return events, stats
+
+
+def show_feed(key: str, url: str, cfg: dict) -> None:
+    """Print what a feed source would save (after EVENT_FILTERS). Used by the test and debug tools."""
+    from scrape.core import apply_event_filters
+    events, stats = fetch_feed_events(key, url, cfg)
+    events, dropped = apply_event_filters(key, events)
+    for e in events:
+        end = f"  -> {e['end_date']}" if e.get('end_date') else ''
+        print(f"  {e['date']} {e.get('time') or 'TBA':>8}  {e['title'][:60]:60}  {e.get('venue') or ''}"[:140] + end)
+    print(f"\n  {len(events)} events (filtered out {dropped})  |  feed stats: {stats}")

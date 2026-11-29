@@ -525,3 +525,24 @@ def fetch_selenium(url: str, wait: int = 6, scroll_passes: int = 10) -> str:
         last_height = new_height
 
     return driver.page_source
+
+
+def apply_event_filters(key: str, events: list[dict]) -> tuple[list[dict], int]:
+    """Drop events by the source's EVENT_FILTERS entry (sources.py), for ANY source type.
+    'exclude': regex; drop events whose title, description or venue match it.
+    'include': regex; keep only events whose title, description or venue match it.
+    Returns (kept_events, number_dropped)."""
+    from sources import EVENT_FILTERS
+    f = EVENT_FILTERS.get(key)
+    if not f:
+        return events, 0
+    # re.M: ^ and $ match per line, so a pattern like '^Museum Closed$' can target the title alone
+    inc = re.compile(f['include'], re.I | re.M) if f.get('include') else None
+    exc = re.compile(f['exclude'], re.I | re.M) if f.get('exclude') else None
+    kept = []
+    for ev in events:
+        text = f"{ev.get('title') or ''}\n{ev.get('description') or ''}\n{ev.get('venue') or ''}"
+        if (inc and not inc.search(text)) or (exc and exc.search(text)):
+            continue
+        kept.append(ev)
+    return kept, len(events) - len(kept)

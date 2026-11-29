@@ -19,7 +19,7 @@ Run scoring separately after scraping:
 import sys, time, re
 from datetime import datetime, timedelta, date as date_type
 from database.models import Session, Event, ScraperRun, utcnow
-from scrape.core import close_driver
+from scrape.core import close_driver, apply_event_filters
 from scrape.pagination import scrape_with_pagination
 from sources import SITES
 
@@ -128,13 +128,20 @@ def scrape_and_save(
     """
     error_message = None
     success = True
+    found_before_filters = 0   # events found, counted before EVENT_FILTERS (so a fully-filtered source doesn't look empty)
     
     try:
         # Delegate all scraping to the pagination engine
-        all_events = scrape_with_pagination(
+        all_events, warnings = scrape_with_pagination(
             key, name, start_url, use_selenium, wait, max_pages, pagination_config,
             provider=provider,
         )
+        if warnings:   # some pages/feeds failed but others worked: keep the events, record what failed
+            error_message = f"partial: {len(warnings)} failure(s): " + ' | '.join(warnings)[:400]
+        found_before_filters = len(all_events)
+        all_events, dropped = apply_event_filters(key, all_events)
+        if dropped:
+            print(f"  filtered out {dropped} event(s) (EVENT_FILTERS)")
     except Exception as e:
         success = False
         error_message = str(e)
@@ -276,7 +283,7 @@ def scrape_and_save(
         import logging
         logging.getLogger(__name__).warning(f"Run summary update failed: {e}")
 
-    return len(all_events), events_added, success, error_message
+    return found_before_filters, events_added, success, error_message
 
 
 # ---------------------------------------------------------------------------
@@ -366,10 +373,6 @@ def main():
             total_added += added
             if not success:
                 failed_sites.append(key)
-            elif error is None and (pagination_config or {}).get('type') == 'feed':
-                from scrape.feeds import LAST_ERRORS
-                if LAST_ERRORS.get(key):   # some of the source's feeds failed: record it, but keep the events
-                    error = f"partial: {len(LAST_ERRORS[key])} feed(s) failed: " + ' | '.join(LAST_ERRORS[key])[:400]
 
             print(f"  -> {added} new events added ({found} found) in {duration:.0f}s")
 
