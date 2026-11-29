@@ -28,13 +28,12 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import feedparser
-import requests
+
+from scrape.core import fetch_requests
 
 log = logging.getLogger(__name__)
 LOCAL_TZ = ZoneInfo('America/Phoenix')
 MAX_FEED_PAGES = 30   # safety cap for paged feeds
-_UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-       '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36')
 _MONTHS = {m: i for i, m in enumerate(
     ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
 
@@ -103,21 +102,6 @@ def _when_from_text(text: str) -> tuple[date | None, str | None, date | None]:
                 and ds[1][0] > start_d:
             end_d = ds[1][0]
     return start_d, start_t, end_d
-
-
-def _fetch(url: str) -> str:
-    """GET with one retry: some city sites throttle bursts of requests (tempe.gov: 9 of 13 feeds failed
-    when re-run back to back)."""
-    import time
-    for attempt in (1, 2):
-        try:
-            r = requests.get(url, headers={'User-Agent': _UA}, timeout=30)
-            r.raise_for_status()
-            return r.text
-        except requests.RequestException:
-            if attempt == 2:
-                raise
-            time.sleep(10)
 
 
 # --------------------------------------------------------------------------- RSS
@@ -275,7 +259,7 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
             if raws or stats['errors']:
                 time.sleep(cfg.get('delay', 2))   # be polite to sites with several feeds or pages
             try:
-                raw = _fetch(page_url)
+                raw = fetch_requests(page_url)
                 if fmt == 'rss':
                     items, undated = _rss_items(raw, cfg, venue); recurring = 0
                 else:
@@ -320,10 +304,12 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
 
 def show_feed(key: str, url: str, cfg: dict) -> None:
     """Print what a feed source would save (after EVENT_FILTERS). Used by the test and debug tools."""
-    from scrape.core import apply_event_filters
+    from scrape.core import apply_event_filters, beyond_lookahead
     events, stats = fetch_feed_events(key, url, cfg)
     events, dropped = apply_event_filters(key, events)
+    too_far = sum(beyond_lookahead(e['date']) for e in events)
+    events = [e for e in events if not beyond_lookahead(e['date'])]
     for e in events:
         end = f"  -> {e['end_date']}" if e.get('end_date') else ''
         print(f"  {e['date']} {e.get('time') or 'TBA':>8}  {e['title'][:60]:60}  {e.get('venue') or ''}"[:140] + end)
-    print(f"\n  {len(events)} events (filtered out {dropped})  |  feed stats: {stats}")
+    print(f"\n  {len(events)} events would be saved (filtered out {dropped}, beyond look-ahead {too_far})  |  feed stats: {stats}")

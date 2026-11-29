@@ -414,20 +414,23 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
 
 def fetch_requests(url: str) -> str:
     """
-    Fetch a static HTML page using requests (no JavaScript execution).
+    Fetch a page or feed without a browser (no JavaScript). Used by every non-Selenium source.
 
-    SSL verification disabled.
-
-    Args:
-        url: URL to fetch
-    
-    Returns:
-        HTML content as string
+    If the site refuses (403 blocked, 429 too many requests, 404, 5xx...) or doesn't answer, wait
+    10 seconds and try once more; if it fails again, raise. That way a block is recorded as a failed
+    scrape instead of the site's error page being handed to the LLM as if it were the event page.
+    SSL verification is disabled (some small sites have broken certificates).
     """
     urllib3.disable_warnings()
-    r = requests.get(url, timeout=15, verify=False,
-                     headers={'User-Agent': _SPOOF_UA})
-    return r.text
+    for attempt in (1, 2):
+        try:
+            r = requests.get(url, timeout=30, verify=False, headers={'User-Agent': _SPOOF_UA})
+            r.raise_for_status()
+            return r.text
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+            time.sleep(10)
 
 
 # Module-level Selenium driver -- reused within a single site's page loop,
@@ -546,3 +549,14 @@ def apply_event_filters(key: str, events: list[dict]) -> tuple[list[dict], int]:
             continue
         kept.append(ev)
     return kept, len(events) - len(kept)
+
+
+def beyond_lookahead(day) -> bool:
+    """True if a date/datetime (or 'YYYY-MM-DD' string) is later than today + config.LOOKAHEAD_DAYS.
+    The single look-ahead check, used when saving events and by the test tools."""
+    from datetime import date, timedelta
+    if isinstance(day, str):
+        day = date.fromisoformat(day[:10])
+    elif isinstance(day, datetime):
+        day = day.date()
+    return day > date.today() + timedelta(days=config.LOOKAHEAD_DAYS)

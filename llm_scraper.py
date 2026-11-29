@@ -20,7 +20,7 @@ import sys, time, re
 import config
 from datetime import datetime, timedelta, date as date_type
 from database.models import Session, Event, ScraperRun, utcnow
-from scrape.core import close_driver, apply_event_filters
+from scrape.core import close_driver, apply_event_filters, beyond_lookahead
 from scrape.pagination import scrape_with_pagination
 from sources import SITES
 
@@ -238,7 +238,7 @@ def scrape_and_save(
             skipped_past += 1
             continue
         # Skip events beyond the look-ahead window (config.LOOKAHEAD_DAYS), whatever the source returned
-        if event_dt.date() > today.date() + timedelta(days=config.LOOKAHEAD_DAYS):
+        if beyond_lookahead(event_dt):
             skipped_too_far += 1
             continue
 
