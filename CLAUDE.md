@@ -68,7 +68,7 @@ Set to `None` if the page opens directly with events (no boilerplate).
 - **Empty results from date-rich text get one retry on the fallback model** (`scrape/core.py:_single_with_empty_retry`). It fires only when ≥6 dates/times appear but 0 events came back (gpt-oss once returned [] for a 21-event library page). This is the only extra LLM call allowed per chunk.
 - **The prompt includes today's date.** Dates without a year must resolve to the next upcoming occurrence; Qwen put January events a year in the past without it.
 - **Chunk dedupe key is (title, date, time),** not title alone, so recurring events keep all their dates.
-- **Dates and times:**
+- **Dates and times** (all start-time rules live in `llm_scraper.event_start()`):
   - `parse_date()` returns None for a missing or unparseable date, and the event is skipped (it used to be shown as "today").
   - "12:00 AM" (a site placeholder) and times on runs ≥7 days long (exhibit opening hours) are stored as no-time (shown as "Time TBA").
   - Shrinking `LLM_CHUNK_SIZE` did NOT improve coverage in tests; runs vary a lot. Don't shrink it on a hunch.

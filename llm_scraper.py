@@ -97,6 +97,45 @@ def parse_date(date_str: str | None, time_str: str | None) -> datetime:
 # Scrape + save
 # ---------------------------------------------------------------------------
 
+def _day(s: str | None) -> datetime | None:
+    try:
+        return datetime.strptime((s or '').strip()[:10], '%Y-%m-%d')
+    except ValueError:
+        return None
+
+
+def event_start(ev: dict) -> datetime | None:
+    """When an extracted event starts, or None if its date is missing/unparseable.
+    Every source (LLM or feed) goes through this, so all "is this a real start time / date" rules live here.
+    No-time events get the 12:34 sentinel (shown as "Time TBA") via parse_date().
+
+    Time rules (the time is treated as "no time"):
+      - "12:00 AM": a site placeholder (e.g. "12:00 am - 12:00 pm"), not a real start time.
+      - A time RANGE on a run of 7+ days ("9:00 AM - 5:00 PM" on an exhibit): daily opening hours.
+        A single time on a long run (a play's "7:30 PM" curtain) is kept.
+    Date rule:
+      - If the start lands after the end date, the start was pushed a year ahead (a date shown without
+        a year, on a range that's already running): move it back a year.
+    """
+    time_str = ev.get('time')
+    start_day, end_day = _day(ev.get('date')), _day(ev.get('end_date'))
+    if time_str and re.match(r'^\s*12:00\s*a\.?m', time_str, re.IGNORECASE):
+        time_str = None
+    if time_str and start_day and end_day and (end_day - start_day).days >= 7 \
+            and re.search(r'[-\u2013\u2014]|\bto\b', time_str):
+        time_str = None
+
+    start = parse_date(ev.get('date'), time_str)
+    if start and end_day and end_day < start.replace(hour=0, minute=0):
+        try:
+            year_back = start.replace(year=start.year - 1)
+        except ValueError:          # Feb 29 has no counterpart a year earlier
+            return start
+        if year_back <= end_day + timedelta(days=1):
+            start = year_back
+    return start
+
+
 def scrape_and_save(
     key: str,
     name: str,
@@ -163,26 +202,7 @@ def scrape_and_save(
     today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
     for ev in all_events:
-        time_str = ev.get('time')
-        # "12:00 AM" is almost always a site placeholder (e.g. "12:00 am - 12:00 pm"), not a real start time
-        if time_str and re.match(r'^\s*12:00\s*a\.?m', time_str, re.IGNORECASE):
-            time_str = None
-        # Multi-week runs (exhibits) list daily opening HOURS ("9:00 AM - 5:00 PM"), not a start time: store as
-        # "no time" (shown as Time TBA). A single time ("7:30 PM", e.g. a theater run's curtain) is kept.
-        try:
-            if time_str and re.search(r'[-\u2013\u2014]|\bto\b', time_str) and ev.get('end_date') and ev.get('date') and \
-               (datetime.strptime(ev['end_date'].strip()[:10], '%Y-%m-%d') - datetime.strptime(ev['date'].strip()[:10], '%Y-%m-%d')).days >= 7:
-                time_str = None
-        except ValueError:
-            pass
-        event_dt = parse_date(ev.get('date'), time_str)
-        try:
-            if event_dt and ev.get('end_date'):
-                end_dt = datetime.strptime(ev['end_date'].strip()[:10], '%Y-%m-%d')
-                if end_dt < event_dt.replace(hour=0, minute=0) and event_dt.replace(year=event_dt.year - 1) <= end_dt + timedelta(days=1):
-                    event_dt = event_dt.replace(year=event_dt.year - 1)   # model moved a running range's start a year ahead
-        except ValueError:
-            pass
+        event_dt = event_start(ev)
         title = (ev.get('title') or '').strip()
         if not title:
             skipped_no_title += 1
