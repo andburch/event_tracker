@@ -141,87 +141,43 @@ def _rss_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int]:
 
 # --------------------------------------------------------------------------- iCal
 
-def _ics_unfold(raw: str) -> list[str]:
-    lines = []
-    for line in raw.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
-        if line[:1] in (' ', '\t') and lines:
-            lines[-1] += line[1:]
-        else:
-            lines.append(line)
-    return lines
-
-
-def _ics_text(v: str) -> str:
-    return v.replace('\\n', '\n').replace('\\N', '\n').replace('\\,', ',').replace('\\;', ';').replace('\\\\', '\\')
-
-
-def _ics_dt(params: str, value: str) -> tuple[datetime | date | None, bool]:
-    """(local datetime or date, is_all_day). Returns (None, False) if unparseable."""
-    try:
-        if 'VALUE=DATE' in params.upper() and 'DATE-TIME' not in params.upper() or re.fullmatch(r'\d{8}', value):
-            return datetime.strptime(value[:8], '%Y%m%d').date(), True
-        dt = datetime.strptime(value[:15], '%Y%m%dT%H%M%S')
-        if value.endswith('Z'):
-            return dt.replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ), False
-        m = re.search(r'TZID=([^;:]+)', params)
-        if m:
-            try:
-                return dt.replace(tzinfo=ZoneInfo(m.group(1).strip('"'))).astimezone(LOCAL_TZ), False
-            except Exception:
-                pass
-        return dt.replace(tzinfo=LOCAL_TZ), False   # floating time: assume local
-    except ValueError:
-        return None, False
-
-
-def _ics_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int, int]:
-    """Returns (events, undated, recurring_skipped). Recurring masters (RRULE) are skipped and
-    counted: most calendar plugins export one VEVENT per occurrence; Google exports rules, which
-    would need expansion (use the LLM path on the Google agenda page for those sources)."""
-    out, undated, recurring = [], 0, 0
-    ev = None
-    in_alarm = False
-    for line in _ics_unfold(raw):
-        if line == 'BEGIN:VALARM':      # an alarm's DESCRIPTION/SUMMARY isn't the event's
-            in_alarm = True
-        elif line == 'END:VALARM':
-            in_alarm = False
-        elif in_alarm:
+def _ics_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int]:
+    """Returns (events, undated). Uses the icalendar + recurring-ical-events packages, which expand
+    repeating events ("every Tuesday", Google Calendar RRULEs) into their actual dates, apply
+    exceptions and moved occurrences, and handle time zones. Only occurrences from today through
+    the look-ahead window are returned (plus multi-day events still running today)."""
+    import icalendar
+    import recurring_ical_events
+    import config as app_config
+    today = datetime.now(LOCAL_TZ).date()
+    until = today + timedelta(days=app_config.LOOKAHEAD_DAYS)
+    out = []
+    for ve in recurring_ical_events.of(icalendar.Calendar.from_ical(raw)).between(today, until + timedelta(days=1)):
+        if str(ve.get('STATUS', '')).upper() == 'CANCELLED':
             continue
-        elif line == 'BEGIN:VEVENT':
-            ev = {}
-        elif line == 'END:VEVENT' and ev is not None:
-            if 'RRULE' in ev:
-                recurring += 1
-            elif ev.get('STATUS', ('', ''))[1].upper() != 'CANCELLED':
-                start, all_day = _ics_dt(*ev.get('DTSTART', ('', '')))
-                if start is None:
-                    undated += 1
-                else:
-                    end_d = None
-                    if 'DTEND' in ev:
-                        end, _ = _ics_dt(*ev['DTEND'])
-                        if end is not None:
-                            end_day = end if isinstance(end, date) and not isinstance(end, datetime) else end.date()
-                            if all_day:
-                                end_day -= timedelta(days=1)      # all-day DTEND is exclusive
-                            start_day = start if all_day else start.date()
-                            if end_day > start_day:
-                                end_d = end_day
-                    start_day = start if all_day else start.date()
-                    out.append(dict(
-                        title=_clean(_ics_text(ev.get('SUMMARY', ('', ''))[1])),
-                        date=start_day.isoformat(), end_date=end_d.isoformat() if end_d else None,
-                        time=None if all_day else _fmt_time(start.strftime('%I:%M%p')),
-                        description=_clean(_ics_text(ev.get('DESCRIPTION', ('', ''))[1]))[:500] or None,
-                        venue=_ics_text(ev.get('LOCATION', ('', ''))[1]).strip() or feed_venue or None,
-                        url=ev.get('URL', ('', ''))[1].strip() or None))
-            ev = None
-        elif ev is not None and ':' in line:
-            head, value = line.split(':', 1)
-            name, _, params = head.partition(';')
-            ev.setdefault(name.upper(), (params, value))
-    return out, undated, recurring
+        start = ve.get('DTSTART').dt
+        all_day = not isinstance(start, datetime)
+        if not all_day:
+            start = start.astimezone(LOCAL_TZ) if start.tzinfo else start.replace(tzinfo=LOCAL_TZ)
+        start_day = start if all_day else start.date()
+        end_day = None
+        try:
+            end = ve.end                                    # from DTEND or DURATION
+        except Exception:
+            end = None
+        if isinstance(end, datetime):
+            end_day = (end.astimezone(LOCAL_TZ) if end.tzinfo else end).date()
+        elif end is not None:
+            end_day = end - timedelta(days=1)               # all-day end is exclusive
+        out.append(dict(
+            title=_clean(str(ve.get('SUMMARY', ''))),
+            date=start_day.isoformat(),
+            end_date=end_day.isoformat() if end_day and end_day > start_day else None,
+            time=None if all_day else _fmt_time(start.strftime('%I:%M%p')),
+            description=_clean(str(ve.get('DESCRIPTION', '')))[:500] or None,
+            venue=str(ve.get('LOCATION', '')).strip() or feed_venue or None,
+            url=str(ve.get('URL', '')).strip() or None))
+    return out, 0
 
 
 # --------------------------------------------------------------------------- entry point
@@ -249,7 +205,7 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
     until = (datetime.now(LOCAL_TZ).date() + timedelta(days=app_config.LOOKAHEAD_DAYS)).isoformat()
 
     stats = dict(feeds=len(feeds), pages=0, items=0, kept=0, undated=0,
-                 recurring_skipped=0, duplicates=0, errors=[])
+                 duplicates=0, errors=[])
     events, seen, raws = [], set(), []
     failed_feeds = 0
     for f in feeds:
@@ -261,9 +217,9 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
             try:
                 raw = fetch_requests(page_url)
                 if fmt == 'rss':
-                    items, undated = _rss_items(raw, cfg, venue); recurring = 0
+                    items, undated = _rss_items(raw, cfg, venue)
                 else:
-                    items, undated, recurring = _ics_items(raw, cfg, venue)
+                    items, undated = _ics_items(raw, cfg, venue)
             except Exception as e:
                 msg = f"{page_url}: {type(e).__name__}: {e}"[:300]
                 stats['errors'].append(msg)
@@ -273,9 +229,8 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
             feed_worked = True
             raws.append((page_url, raw))
             stats['pages'] += 1
-            stats['items'] += len(items) + undated + recurring
+            stats['items'] += len(items) + undated
             stats['undated'] += undated
-            stats['recurring_skipped'] += recurring
             for ev in items:
                 k = (ev.get('url') or ev['title'].lower(), ev['date'], ev.get('time'))
                 if k in seen:                      # same event listed in several feeds or pages
@@ -283,7 +238,8 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
                     continue
                 seen.add(k)
                 events.append(ev)
-            # Stop at an empty page, or once a whole page is past the window (a single odd date can't end it early)
+            # Stop at the first page with nothing inside the look-ahead window. (Paged feeds list events in
+            # date order from today, and iCal items are already limited to the window.)
             if not items or min(ev['date'] for ev in items) > until:
                 break
         if not feed_worked:
@@ -291,8 +247,6 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
     if failed_feeds == len(feeds):
         raise RuntimeError(f"all {len(feeds)} feed(s) failed: " + ' | '.join(stats['errors'])[:500])
     stats['kept'] = len(events)
-    if stats['recurring_skipped']:
-        print(f"\n    NOTE: skipped {stats['recurring_skipped']} recurring (RRULE) entries; not expanded", end='')
     try:
         from scrape import artifacts as artifact_store
         for i, (u, raw) in enumerate(raws, 1):

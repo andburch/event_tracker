@@ -14,11 +14,11 @@ case "$(date +%u)" in
   # server's IP (see CHANGELOG 2026-11-24). Add them back here to re-enable.
   5) KEYS="sweet_basil farm_south_mtn summerwinds ua_extension" ;;
   6) KEYS="az_mushroom az_worm_farm backcountry_hunters az_flycasters" ;;
-  7) KEYS="rak evac heatsync idea_museum idea_museum_free" ;;
+  7) KEYS="rak idea_museum idea_museum_free" ;;
 esac
 # Feed sources (RSS/iCal) use no LLM calls, so they run every day.
 # scottsdale_page (archived page scraper) is intentionally not scheduled.
-KEYS="$KEYS tempe_gov aba mcld audubon aznps scottsdale"
+KEYS="$KEYS tempe_gov aba mcld audubon aznps scottsdale heatsync evac"
 
 echo "[$(date -Iseconds)] weekly_scrape: $KEYS"
 exec docker compose --profile scraper run --rm scraper python llm_scraper.py $KEYS

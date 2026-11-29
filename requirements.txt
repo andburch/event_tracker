@@ -12,3 +12,5 @@ httpx>=0.25.0
 urllib3>=2.0.0
 gunicorn>=21.2.0
 openai>=1.0.0
+icalendar>=6.0.0
+recurring-ical-events>=3.0.0

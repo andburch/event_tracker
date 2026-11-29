@@ -369,10 +369,10 @@ SITES = {
     # --- Astronomy clubs ---
     'evac': (
         'East Valley Astronomy Club',
-        'https://calendar.google.com/calendar/embed?wkst=1&ctz=America%2FPhoenix&mode=AGENDA&showTitle=0&showNav=0&showDate=0&showPrint=0&showTabs=0&showCalendars=0&showTz=0&src=evaccalendar1%40gmail.com&color=%23039BE5',
-        True, 10, 1, 'Google Calendar embed (AGENDA mode) behind Wix iframe; star parties, meetings',
+        'https://calendar.google.com/calendar/ical/evaccalendar1%40gmail.com/public/basic.ics',
+        False, 0, 1, 'Google Calendar iCal (was: AGENDA embed read by the LLM)',
         ('#e8eaf6', '#283593', '#1a237e'),
-        None,  # Single page, agenda lists all upcoming events
+        {'type': 'feed', 'format': 'ics'},
     ),
 
     # --- Clubs / organizations ---
@@ -444,10 +444,10 @@ SITES = {
     # --- Added 2026-11-28 from the event-sources research topic (LLM path) ---
     'heatsync': (
         'HeatSync Labs',
-        'https://calendar.google.com/calendar/embed?wkst=1&ctz=America%2FPhoenix&mode=AGENDA&showTitle=0&showNav=0&showDate=0&showPrint=0&showTabs=0&showCalendars=0&showTz=0&src=heatsynclabs.org_p9rcn09d64q56m7rg07jptmrqc%40group.calendar.google.com',
-        True, 10, 1, 'Google Calendar embed (AGENDA mode), same as evac. Its iCal uses RRULEs, which the feed reader does not expand',
+        'https://calendar.google.com/calendar/ical/heatsynclabs.org_p9rcn09d64q56m7rg07jptmrqc%40group.calendar.google.com/public/basic.ics',
+        False, 0, 1, 'Google Calendar iCal (repeating events expanded by recurring-ical-events)',
         ('#f5f3ff', '#6d28d9', '#4c1d95'),
-        None,
+        {'type': 'feed', 'format': 'ics'},
     ),
     'idea_museum': (
         'i.d.e.a. Museum',
@@ -604,7 +604,7 @@ TRIM_PATTERNS = {
     'sweet_basil':         "\nTag\nReset\nMonthly\nList\n",
 
     # East Valley Astronomy Club — Wix JS; general info before event details
-    'evac':                None,  # Content is mostly event descriptions, minimal boilerplate
+    'evac':                None,   # feed source
 
     # Arizona Flycasters — ClubExpress search/filter panel + day-of-week header
     'az_flycasters':       "\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\n",
@@ -616,7 +616,7 @@ TRIM_PATTERNS = {
     'audubon':             None,
     'aznps':               None,
     # Checked 2026-11-28: cleaned text opens directly with events
-    'heatsync':            None,
+    'heatsync':            None,   # feed source
     'idea_museum':         None,
     'idea_museum_free':    None,
     'ua_extension':        None,
@@ -667,4 +667,6 @@ EVENT_FILTERS = {
     'aba': {'exclude': r"\b(Yuma|Show Low|Payson|Cave Creek|Glendale|Apache Junction|Wickenburg|Webb Center|Tucson|Toole|Lake Havasu|Colorado|Prescott|Flagstaff|Sedona)\b|\bMIM\b|Musical Instrument Museum"},
     # Statewide society: Phoenix chapter only
     'aznps': {'include': r"\bPhoenix\b"},
+    # "Open Hours" just means the space is open (~60 entries per 90 days), not an event
+    'heatsync': {'exclude': r"^Open Hours$"},
 }
