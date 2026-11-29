@@ -7,7 +7,7 @@ cd /home/ubuntu/event_tracker
 # Map ISO weekday (1=Mon .. 7=Sun) to site keys.
 case "$(date +%u)" in
   1) KEYS="fibber dirtydrummer yuccatap valley_bar sleepy_whale" ;;
-  2) KEYS="chandler scottsdale gilbert phoenix mesa" ;;
+  2) KEYS="chandler gilbert phoenix mesa" ;;
   3) KEYS="chandler_lib tempe_lib azmnh dbg odysea" ;;
   4) KEYS="chandler_center mesa_arts scottsdale_arts asu_kerr tca" ;;
   # downtown_tempe and changing_hands are paused (not deleted): both block this
@@ -17,7 +17,8 @@ case "$(date +%u)" in
   7) KEYS="rak evac heatsync idea_museum idea_museum_free" ;;
 esac
 # Feed sources (RSS/iCal) use no LLM calls, so they run every day.
-KEYS="$KEYS tempe_gov aba mcld audubon aznps"
+# scottsdale_page (archived page scraper) is intentionally not scheduled.
+KEYS="$KEYS tempe_gov aba mcld audubon aznps scottsdale"
 
 echo "[$(date -Iseconds)] weekly_scrape: $KEYS"
 exec docker compose --profile scraper run --rm scraper python llm_scraper.py $KEYS

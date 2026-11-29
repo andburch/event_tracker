@@ -13,7 +13,9 @@ Config keys (all optional except 'format'):
     'when':       RSS only. 'text' (default): find the date/time in the item title, else its description.
                   'pubdate': the item's pubDate IS the event start (some calendars publish it that way).
     (To filter events by text, e.g. towns or meetings, use EVENT_FILTERS in sources.py: it applies to all sources.)
-    'delay':      seconds between a source's feeds (default 2).
+    'delay':      seconds between a source's feeds/pages (default 2).
+    'page_param': the feed is paged (e.g. 'page' -> url&page=1, 2, ...). Pages are read until one is empty
+                  or reaches past config.LOOKAHEAD_DAYS.
     'venue':      default venue for all items (a feed's own 'venue' or an iCal LOCATION wins).
 
 Failure is loud: if every feed fails, this raises. If only some fail, the error is printed, logged
@@ -30,6 +32,7 @@ import requests
 
 log = logging.getLogger(__name__)
 LOCAL_TZ = ZoneInfo('America/Phoenix')
+MAX_FEED_PAGES = 30   # safety cap for paged feeds
 _UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
        '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36')
 _MONTHS = {m: i for i, m in enumerate(
@@ -239,44 +242,69 @@ def _ics_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int, i
 
 # --------------------------------------------------------------------------- entry point
 
+def _page_urls(url: str, cfg: dict):
+    """The URLs to read for one feed: just `url`, or, when cfg['page_param'] is set, url&page=1, 2, ...
+    (the caller stops when a page is empty or reaches past the look-ahead window)."""
+    if not cfg.get('page_param'):
+        yield url
+        return
+    sep = '&' if '?' in url else '?'
+    for p in range(1, MAX_FEED_PAGES + 1):
+        yield f"{url}{sep}{cfg['page_param']}={p}"
+
+
 def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], dict]:
-    """Read every configured feed. Returns (events, stats). Raises if every feed fails."""
+    """Read every configured feed (and every page of a paged feed). Returns (events, stats).
+    Raises if every feed fails."""
+    import time
+    import config as app_config
     fmt = cfg.get('format', 'rss')
     if fmt not in ('rss', 'ics'):
         raise ValueError(f"{key}: feed format must be 'rss' or 'ics', not {fmt!r}")
     feeds = cfg.get('feeds') or [start_url]
+    until = (datetime.now(LOCAL_TZ).date() + timedelta(days=app_config.LOOKAHEAD_DAYS)).isoformat()
 
-    stats = dict(feeds=len(feeds), items=0, kept=0, undated=0,
+    stats = dict(feeds=len(feeds), pages=0, items=0, kept=0, undated=0,
                  recurring_skipped=0, duplicates=0, errors=[])
     events, seen, raws = [], set(), []
-    for n, f in enumerate(feeds):
-        if n:
-            __import__('time').sleep(cfg.get('delay', 2))   # be polite to sites with several feeds
+    failed_feeds = 0
+    for f in feeds:
         url, venue = (f['url'], f.get('venue', cfg.get('venue', ''))) if isinstance(f, dict) else (f, cfg.get('venue', ''))
-        try:
-            raw = _fetch(url)
-            raws.append((url, raw))
-            if fmt == 'rss':
-                items, undated = _rss_items(raw, cfg, venue); recurring = 0
-            else:
-                items, undated, recurring = _ics_items(raw, cfg, venue)
-        except Exception as e:
-            msg = f"{url}: {type(e).__name__}: {e}"[:300]
-            stats['errors'].append(msg)
-            log.warning(f"[{key}] feed failed: {msg}")
-            print(f"\n    WARNING: feed failed: {msg}")
-            continue
-        stats['items'] += len(items) + undated + recurring
-        stats['undated'] += undated
-        stats['recurring_skipped'] += recurring
-        for ev in items:
-            k = (ev.get('url') or ev['title'].lower(), ev['date'], ev.get('time'))
-            if k in seen:                      # same event listed in several category feeds
-                stats['duplicates'] += 1
-                continue
-            seen.add(k)
-            events.append(ev)
-    if len(stats['errors']) == len(feeds):
+        feed_worked = False
+        for page_url in _page_urls(url, cfg):
+            if raws or stats['errors']:
+                time.sleep(cfg.get('delay', 2))   # be polite to sites with several feeds or pages
+            try:
+                raw = _fetch(page_url)
+                if fmt == 'rss':
+                    items, undated = _rss_items(raw, cfg, venue); recurring = 0
+                else:
+                    items, undated, recurring = _ics_items(raw, cfg, venue)
+            except Exception as e:
+                msg = f"{page_url}: {type(e).__name__}: {e}"[:300]
+                stats['errors'].append(msg)
+                log.warning(f"[{key}] feed failed: {msg}")
+                print(f"\n    WARNING: feed failed: {msg}")
+                break
+            feed_worked = True
+            raws.append((page_url, raw))
+            stats['pages'] += 1
+            stats['items'] += len(items) + undated + recurring
+            stats['undated'] += undated
+            stats['recurring_skipped'] += recurring
+            for ev in items:
+                k = (ev.get('url') or ev['title'].lower(), ev['date'], ev.get('time'))
+                if k in seen:                      # same event listed in several feeds or pages
+                    stats['duplicates'] += 1
+                    continue
+                seen.add(k)
+                events.append(ev)
+            # Stop at an empty page, or once a whole page is past the window (a single odd date can't end it early)
+            if not items or min(ev['date'] for ev in items) > until:
+                break
+        if not feed_worked:
+            failed_feeds += 1
+    if failed_feeds == len(feeds):
         raise RuntimeError(f"all {len(feeds)} feed(s) failed: " + ' | '.join(stats['errors'])[:500])
     stats['kept'] = len(events)
     if stats['recurring_skipped']:

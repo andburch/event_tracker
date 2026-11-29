@@ -118,10 +118,30 @@ SITES = {
     ),
     'scottsdale': (
         'City of Scottsdale',
-        # Calendar moved (by Nov 2026) to a BeWith/withapps.io iframe; the list
-        # view renders every upcoming event (~3 months, ~150K chars) on one page.
+        # BeWith (withapps.io) iCal subscription feeds, one per calendar (list: api.withapps.io/api/v2/
+        # organizations/16/calendar/icals?displayCommunityId=190). 50 events per page, so paged.
+        'https://api.withapps.io/api/v2/organizations/16/calendar/ical?calendarId=6a32ef0fa0ed5c7139f5ebc8&communityIds%5B0%5D=204',
+        False, 0, 1, 'BeWith iCal feeds (5 calendars, paged). Old page scraper archived as scottsdale_page',
+        ('#fee2e2', '#dc2626', '#7f1d1d'),
+        {
+            'type': 'feed', 'format': 'ics', 'page_param': 'page',
+            'feeds': ['https://api.withapps.io/api/v2/organizations/16/calendar/ical?' + q for q in [
+                'calendarId=6a32ef0fa0ed5c7139f5ebc8&communityIds%5B0%5D=204',                                   # City events
+                'calendarId=68cb003f332e225acc390e69&communityIds%5B0%5D=99&pinnedFilters%5B0%5D=Old+Town',      # Old Town
+                'calendarId=685b146aff66a127e738e732&communityIds%5B0%5D=142',                                   # Library
+                'calendarId=67d1a7edadf1cbd26ba00414&communityIds%5B0%5D=52&pinnedFilters%5B0%5D=Horse+Shows+and+Rodeos',  # WestWorld equine
+                'calendarId=67c788dd99cc814a6e6e0940&communityIds%5B0%5D=52',                                    # WestWorld main
+            ]],
+        },
+    ),
+    'scottsdale_page': (
+        'City of Scottsdale (page scraper, archived)',
+        # ARCHIVED 2026-11-29, replaced by the 'scottsdale' iCal feeds (5x more events, exact links).
+        # Kept because the event-grid page also shows calendars that have no feed (senior and
+        # neighborhood centers, council meetings, some Old Town businesses): ~7 events per 90 days.
+        # To re-enable: add 'scottsdale_page' to scripts/weekly_scrape.sh.
         'https://main.withapps.io/event-grid?organizationId=16&communityId=190&isPrivate=0&isApprovedOnly=0&isRestrictedView=0&view=list',
-        True, 12, 1, 'BeWith event-grid iframe, list view, single page',
+        True, 12, 1, 'PAUSED (archived): replaced by the scottsdale iCal feeds. BeWith event-grid iframe, list view, single page',
         ('#fee2e2', '#dc2626', '#7f1d1d'),
         None,  # Single page
     ),
@@ -506,7 +526,8 @@ TRIM_PATTERNS = {
     'chandler':            "\nWindmills West Park\nWinn Park\nGo\n",
 
     # City of Scottsdale — filter sidebar with 70+ category options
-    'scottsdale':          "Scottsdale Public Meetings\nView All Events\n",
+    'scottsdale':          None,   # feed source
+    'scottsdale_page':     "Scottsdale Public Meetings\nView All Events\n",
 
     # City of Gilbert — CivicPlus calendar; full day-of-week header row (appears once)
     'gilbert':             "\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\n",
@@ -628,7 +649,7 @@ SITE_HINTS = {
 LINK_FROM_TEXT = {
     # BeWith list view: "More Info [url]" sits ABOVE each title. Models took the next
     # event's link ~90% of the time, even with a prompt hint (Nov 2026: 23/271 right; relink 269/271).
-    'scottsdale': {'position': 'before', 'label': 'More Info'},
+    'scottsdale_page': {'position': 'before', 'label': 'More Info'},
 }
 
 
