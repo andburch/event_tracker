@@ -412,7 +412,7 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
 # Page fetchers
 # ---------------------------------------------------------------------------
 
-def fetch_requests(url: str) -> str:
+def fetch_requests(url: str, user_agent: str | None = None) -> str:
     """
     Fetch a page or feed without a browser (no JavaScript). Used by every non-Selenium source.
 
@@ -420,11 +420,12 @@ def fetch_requests(url: str) -> str:
     10 seconds and try once more; if it fails again, raise. That way a block is recorded as a failed
     scrape instead of the site's error page being handed to the LLM as if it were the event page.
     SSL verification is disabled (some small sites have broken certificates).
+    user_agent: override the default browser-like User-Agent (a few firewalls block that one).
     """
     urllib3.disable_warnings()
     for attempt in (1, 2):
         try:
-            r = requests.get(url, timeout=30, verify=False, headers={'User-Agent': _SPOOF_UA})
+            r = requests.get(url, timeout=30, verify=False, headers={'User-Agent': user_agent or _SPOOF_UA})
             r.raise_for_status()
             return r.text
         except requests.RequestException:
@@ -530,15 +531,23 @@ def fetch_selenium(url: str, wait: int = 6, scroll_passes: int = 10) -> str:
     return driver.page_source
 
 
+_CANCELLED = re.compile(r'\s*\W*\s*cancell?ed\b', re.I)
+
+
 def apply_event_filters(key: str, events: list[dict]) -> tuple[list[dict], int]:
-    """Drop events by the source's EVENT_FILTERS entry (sources.py), for ANY source type.
+    """Drop cancelled events (title starts with "Canceled"/"Cancelled"), then apply the source's
+    EVENT_FILTERS entry (sources.py). For ANY source type.
     'exclude': regex; drop events whose title, description or venue match it.
     'include': regex; keep only events whose title, description or venue match it.
     Returns (kept_events, number_dropped)."""
     from sources import EVENT_FILTERS
+    # Always, for every source: sites mark cancelled events in the title ("Canceled: ...", "CANCELLED - ...")
+    kept = [ev for ev in events if not _CANCELLED.match(ev.get('title') or '')]
+    dropped = len(events) - len(kept)
+    events = kept
     f = EVENT_FILTERS.get(key)
     if not f:
-        return events, 0
+        return events, dropped
     # re.M: ^ and $ match per line, so a pattern like '^Museum Closed$' can target the title alone
     inc = re.compile(f['include'], re.I | re.M) if f.get('include') else None
     exc = re.compile(f['exclude'], re.I | re.M) if f.get('exclude') else None
@@ -548,7 +557,7 @@ def apply_event_filters(key: str, events: list[dict]) -> tuple[list[dict], int]:
         if (inc and not inc.search(text)) or (exc and exc.search(text)):
             continue
         kept.append(ev)
-    return kept, len(events) - len(kept)
+    return kept, dropped + len(events) - len(kept)
 
 
 def beyond_lookahead(day) -> bool:

@@ -10,6 +10,7 @@ Config keys (all optional except 'format'):
     'format':     'rss' or 'ics'
     'feeds':      list of feed URLs, or of {'url': ..., 'venue': ...} (default venue for that feed's
                   events). If omitted, the source's start URL is the only feed.
+    'user_agent': send this User-Agent instead of the default browser-like one (some firewalls block it).
     'skip_if':    RSS only. {field: value}: skip items where that field has that value
                   (e.g. {'bc_is_cancelled': 'true'} for cancelled library events).
     'start_field', 'end_field': RSS only. The feed has the event's local start/end as named fields
@@ -240,7 +241,7 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
             if raws or stats['errors']:
                 time.sleep(cfg.get('delay', 2))   # be polite to sites with several feeds or pages
             try:
-                raw = fetch_requests(page_url)
+                raw = fetch_requests(page_url, cfg.get('user_agent'))
                 if fmt == 'rss':
                     items, undated = _rss_items(raw, cfg, venue)
                 else:

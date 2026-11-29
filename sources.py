@@ -467,6 +467,66 @@ SITES = {
         ('#fef2f2', '#ab0520', '#0c234b'),
         {'type': 'url_param', 'param_name': 'page', 'start_index': 0},
     ),
+
+    # --- Added 2026-11-29 from the event-sources research (second sweep) ---
+    'mesa_lib': (
+        'Mesa Public Library (Main, Dobson Ranch)',
+        'https://events.mesalibrary.org/events/feed/ical?branches%5B82%5D=82',
+        False, 0, 1, 'LibraryMarket LibraryCalendar iCal, one feed per branch (branches[ID]=ID)',
+        ('#fefce8', '#a16207', '#713f12'),
+        {'type': 'feed', 'format': 'ics',
+         'feeds': [{'url': 'https://events.mesalibrary.org/events/feed/ical?branches%5B82%5D=82', 'venue': 'Mesa Main Library'},
+                   {'url': 'https://events.mesalibrary.org/events/feed/ical?branches%5B164%5D=164', 'venue': 'Dobson Ranch Library, Mesa'}]},
+    ),
+    'hdsouth': (
+        'HD SOUTH (Gilbert Historical Museum)',
+        'https://hdsouth.org/calendar/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal, paged. Its firewall blocks our browser-like User-Agent, so a plain one is sent',
+        ('#fdf4ff', '#a21caf', '#701a75'),
+        {'type': 'feed', 'format': 'ics', 'page_param': 'tribe_paged', 'user_agent': 'Mozilla/5.0'},
+    ),
+    'santan': (
+        'SanTan Gardens / SanTan Brewing',
+        'https://santanbrewing.com/events-calendar/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal, paged. Mostly rock/tribute bands; folk occasionally',
+        ('#fff7ed', '#ea580c', '#7c2d12'),
+        {'type': 'feed', 'format': 'ics', 'page_param': 'tribe_paged'},
+    ),
+    'rio_salado': (
+        'Rio Salado Audubon Center',
+        'https://www.audubon.org/events?location=Rio%20Salado%20Audubon%20Center&state=Arizona',
+        False, 0, 1, 'audubon.org event cards (data from Mobilize; no RSS/iCal)',
+        ('#ecfeff', '#0e7490', '#164e63'),
+        None,
+    ),
+    'phxtmd': (
+        'Phoenix Traditional Music & Dance (contra)',
+        'https://phxtmd.org/contra-dance',
+        False, 0, 1, 'GoDaddy site, contra dance calendar on one page. Evening dances with live old-time bands',
+        ('#fef3c7', '#b45309', '#78350f'),
+        None,
+    ),
+    'cacss': (
+        'Central AZ Cactus & Succulent Society',
+        'https://centralarizonacactus.org/cacss-2027-meetings-and-events.html',
+        False, 0, 1, 'Static page; the URL is season-specific (cacss-YYYY-...) and will change each year',
+        ('#f0fdf4', '#16a34a', '#14532d'),
+        None,
+    ),
+    'asu_events': (
+        'ASU Events (family friendly, Tempe)',
+        'https://asuevents.asu.edu/?category%5B1405%5D=1405&location%5B26%5D=26',
+        False, 0, 3, 'Drupal list, ?page=N; "family friendly" filter is noisy (sports, recitals): see EVENT_FILTERS',
+        ('#fef9c3', '#8c1d40', '#4c0519'),
+        {'type': 'url_param', 'param_name': 'page', 'start_index': 0},
+    ),
+    'azrailway': (
+        'Arizona Railway Museum',
+        'https://azrymuseum.org/events/events.html',
+        False, 0, 1, 'Static page; newest festival first, then years of past ones (2-3 free festivals a year)',
+        ('#f1f5f9', '#475569', '#1e293b'),
+        None,
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -617,6 +677,16 @@ TRIM_PATTERNS = {
     'idea_museum':         None,
     'idea_museum_free':    None,
     'ua_extension':        None,
+
+    # Added 2026-11-29 (checked against cleaned text)
+    'mesa_lib':            None,   # feed source
+    'hdsouth':             None,   # feed source
+    'santan':              None,   # feed source
+    'rio_salado':          "\nShow Events\nShowing ",
+    'phxtmd':              "\nContra Dance & Event Calendar\n",
+    'cacss':               "\nCACSS 2026-2027 Meetings & Events\n",    # season-specific, like the URL
+    'asu_events':          "(MST)\nTempe campus\nApplied filters\nClear all filters [/#results]\n",   # page shows a grid then a list view; keep the list (full titles/venues)
+    'azrailway':           None,   # opens with the newest festival
 }
 
 # ---------------------------------------------------------------------------
@@ -668,4 +738,7 @@ EVENT_FILTERS = {
     'heatsync': {'exclude': r"^Open Hours$"},
     # Daily/nightly attractions included with admission (~165 copies per 90 days): clutter, not events
     'dbg': {'exclude': r"^(Winter Garden After Dark|Cactus Clubhouse|Super Bloom Art Exhibit)$"},
+    'cacss': {'exclude': r"Board Meeting"},
+    # "Family friendly" tag also returns athletics and degree recitals/ceremonies
+    'asu_events': {'exclude': r"Sun Devil|\bvs\.?\s|Basketball|Football|Volleyball|Baseball|Softball|Hockey|Soccer|Wrestling|Gymnastics|Swim|Tennis|Doctoral|Graduate Student Recital|Commencement|Convocation|Graduation"},
 }
