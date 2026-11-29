@@ -90,7 +90,8 @@ def _compute_urls(key: str, entry: tuple) -> list[str]:
 
     elif pag_type == 'multi_month':
         url_template = pag.get('url_template', start_url)
-        months = pag.get('months', 3)
+        from scrape.pagination import _lookahead_months
+        months = _lookahead_months()
         base = datetime.now()
         urls = []
         for i in range(months):

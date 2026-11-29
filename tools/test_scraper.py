@@ -160,13 +160,8 @@ if __name__ == '__main__':
             # SITES tuple: (name, url, use_sel, wait, max_pages, note, color, pagination_cfg)
             entry = SITES[key]
             name, url, use_sel, wait, max_pages, note = entry[:6]
-            from sources import _today, _plus90, _today_long
-            class _PassThrough(dict):
-                def __missing__(self, key):
-                    return '{' + key + '}'
-            url = url.format_map(_PassThrough(
-                today=_today(), plus90=_plus90(), today_long=_today_long(),
-            ))
+            from sources import resolve_url
+            url = resolve_url(url)   # {today}, {until}, ...
             pag = entry[7] if len(entry) > 7 else None
             if pag and pag.get('type') == 'feed':        # feed source: no LLM, print what the feed yields
                 from scrape.feeds import show_feed

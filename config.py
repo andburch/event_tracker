@@ -12,6 +12,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ---------------------------------------------------------------------------
+# How far ahead to collect events
+# ---------------------------------------------------------------------------
+
+# The ONE setting for how far into the future the scraper looks. Every source follows it:
+#   - events starting later than today + LOOKAHEAD_DAYS are skipped when saving (llm_scraper.py);
+#   - date-range URLs use it via the {until} placeholder (sources.resolve_url);
+#   - month-by-month paginators fetch every calendar month the window touches (scrape/pagination.py).
+# Far-future events aren't useful for planning and every saved event costs Groq tokens to score.
+LOOKAHEAD_DAYS = 90
+
+# ---------------------------------------------------------------------------
 # API Keys
 # ---------------------------------------------------------------------------
 

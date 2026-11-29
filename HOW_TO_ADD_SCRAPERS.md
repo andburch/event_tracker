@@ -179,7 +179,6 @@ Generates URLs for multiple consecutive months.
 ```python
 {
     'type': 'multi_month',
-    'months': 3,
     'url_template': 'https://example.com/events?month={month:02d}-{year}'
 }
 ```
@@ -240,7 +239,6 @@ Month-view calendar where day numbers appear without month context. Injects full
 ```python
 {
     'type': 'calendar_grid',
-    'months': 3,
     'url_template': 'https://example.com/calendar/-curm-{month}/-cury-{year}',
     'inject_dates': True
 }
@@ -280,7 +278,6 @@ Month-view calendar where day numbers appear without month context. Injects full
     ('#fdf2f8', '#9d174d', '#500724'),
     {
         'type': 'multi_month',
-        'months': 3,
         'url_template': 'https://www.thedirtydrummer.com/events?view=calendar&month={month:02d}-{year}'
     },
 ),
@@ -301,7 +298,6 @@ Month-view calendar where day numbers appear without month context. Injects full
     ('#ffedd5', '#ea580c', '#7c2d12'),
     {
         'type': 'calendar_grid',
-        'months': 3,
         'url_template': 'https://www.gilbertaz.gov/residents/calendar-month-view/-curm-{month}/-cury-{year}',
         'inject_dates': True
     },

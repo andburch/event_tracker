@@ -91,7 +91,7 @@ web and scraper share `.:/app` (live code edits + artifacts visible on host) and
 python llm_scraper.py fibber
 │
 ├─▶ main()
-│   ├─ Parse CLI args, resolve {today}/{plus90} in base URL
+│   ├─ Parse CLI args, resolve {today}/{until} in base URL (sources.resolve_url)
 │   ├─ Purge existing events (preserves pinned)
 │   └─▶ for each key:
 │       │

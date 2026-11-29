@@ -13,7 +13,6 @@ Config keys (all optional except 'format'):
     'when':       RSS only. 'text' (default): find the date/time in the item title, else its description.
                   'pubdate': the item's pubDate IS the event start (some calendars publish it that way).
     (To filter events by text, e.g. towns or meetings, use EVENT_FILTERS in sources.py: it applies to all sources.)
-    'days_ahead': drop events starting more than this many days out (default 120).
     'delay':      seconds between a source's feeds (default 2).
     'venue':      default venue for all items (a feed's own 'venue' or an iCal LOCATION wins).
 
@@ -246,10 +245,8 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
     if fmt not in ('rss', 'ics'):
         raise ValueError(f"{key}: feed format must be 'rss' or 'ics', not {fmt!r}")
     feeds = cfg.get('feeds') or [start_url]
-    today = datetime.now(LOCAL_TZ).date()
-    horizon = today + timedelta(days=int(cfg.get('days_ahead', 120)))
 
-    stats = dict(feeds=len(feeds), items=0, kept=0, out_of_range=0, undated=0,
+    stats = dict(feeds=len(feeds), items=0, kept=0, undated=0,
                  recurring_skipped=0, duplicates=0, errors=[])
     events, seen, raws = [], set(), []
     for n, f in enumerate(feeds):
@@ -273,11 +270,6 @@ def fetch_feed_events(key: str, start_url: str, cfg: dict) -> tuple[list[dict], 
         stats['undated'] += undated
         stats['recurring_skipped'] += recurring
         for ev in items:
-            start = date.fromisoformat(ev['date'])
-            last = date.fromisoformat(ev['end_date']) if ev.get('end_date') else start
-            if last < today or start > horizon:
-                stats['out_of_range'] += 1
-                continue
             k = (ev.get('url') or ev['title'].lower(), ev['date'], ev.get('time'))
             if k in seen:                      # same event listed in several category feeds
                 stats['duplicates'] += 1

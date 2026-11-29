@@ -36,14 +36,16 @@ def get_source(key: str) -> tuple:
     """
     Return the SITES tuple for key. Prints valid keys and exits on unknown key.
 
-    Tuple layout: (name, url, use_selenium, wait, max_pages, note, color, pagination_config)
+    Tuple layout: (name, url, use_selenium, wait, max_pages, note, color, pagination_config).
+    The url has its date placeholders ({today}, {until}) filled in, as in a real scrape.
     """
-    from sources import SITES
+    from sources import SITES, resolve_url
     if key not in SITES:
         print(f'Unknown source key: {key}')
         print(f'Valid keys: {", ".join(sorted(SITES))}')
         sys.exit(1)
-    return SITES[key]
+    entry = SITES[key]
+    return (entry[0], resolve_url(entry[1])) + tuple(entry[2:])
 
 
 def list_sources():

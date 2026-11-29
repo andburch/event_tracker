@@ -17,6 +17,7 @@ Run scoring separately after scraping:
 """
 
 import sys, time, re
+import config
 from datetime import datetime, timedelta, date as date_type
 from database.models import Session, Event, ScraperRun, utcnow
 from scrape.core import close_driver, apply_event_filters
@@ -151,6 +152,7 @@ def scrape_and_save(
     # Save to database, tracking skip reasons for run summary
     events_added = 0
     skipped_past = 0
+    skipped_too_far = 0
     skipped_no_title = 0
     skipped_bad_date = 0
     skipped_duplicate = 0
@@ -215,6 +217,10 @@ def scrape_and_save(
         if event_dt < today and not is_ongoing:
             skipped_past += 1
             continue
+        # Skip events beyond the look-ahead window (config.LOOKAHEAD_DAYS), whatever the source returned
+        if event_dt.date() > today.date() + timedelta(days=config.LOOKAHEAD_DAYS):
+            skipped_too_far += 1
+            continue
 
         # Month distribution (for future/current events only)
         month_key = event_dt.strftime('%Y-%m')
@@ -268,6 +274,7 @@ def scrape_and_save(
         summary['events_added'] = events_added
         summary['skipped'] = {
             'past': skipped_past,
+            'too_far_ahead': skipped_too_far,
             'duplicate': skipped_duplicate,
             'no_title': skipped_no_title,
             'bad_date': skipped_bad_date,
@@ -347,16 +354,8 @@ def main():
 
         for key in keys:
             name, url, use_sel, wait, max_pages, note, _color, pagination_config = SITES[key]
-            # Resolve dynamic date placeholders (e.g. {today}, {plus90}).
-            # Other placeholders like {month_name} belong to the pagination
-            # engine and must pass through untouched.
-            from sources import _today, _plus90, _today_long
-            class _PassThrough(dict):
-                def __missing__(self, key):
-                    return '{' + key + '}'
-            url = url.format_map(_PassThrough(
-                today=_today(), plus90=_plus90(), today_long=_today_long(),
-            ))
+            from sources import resolve_url
+            url = resolve_url(url)   # {today}, {until}, ...
             print(f"\n{'='*60}")
             print(f"SCRAPING: {name}")
             if note:

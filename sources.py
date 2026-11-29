@@ -39,14 +39,24 @@ def _today():
     return datetime.now().strftime('%Y-%m-%d')
 
 
-def _plus90():
-    return (datetime.now() + timedelta(days=90)).strftime('%Y-%m-%d')
+def _until():
+    import config
+    return (datetime.now() + timedelta(days=config.LOOKAHEAD_DAYS)).strftime('%Y-%m-%d')
 
 
 def _today_long():
     # CivicPlus date-filter format: "Mon D YYYY" with %20 between tokens
     # (e.g. "May%2031%202026"). Used for mesa's Events-directory URL.
     return datetime.now().strftime('%b %-d %Y').replace(' ', '%20')
+
+
+def resolve_url(url: str) -> str:
+    """Fill the date placeholders a SITES url may contain: {today}, {until} (today + config.LOOKAHEAD_DAYS),
+    {today_long}. Other {placeholders} (e.g. {month}) belong to the pagination engine and pass through."""
+    class _PassThrough(dict):
+        def __missing__(self, key):
+            return '{' + key + '}'
+    return url.format_map(_PassThrough(today=_today(), until=_until(), today_long=_today_long()))
 
 # ---------------------------------------------------------------------------
 # Site registry
@@ -76,7 +86,6 @@ SITES = {
         ('#fdf2f8', '#9d174d', '#500724'),
         {
             'type': 'multi_month',
-            'months': 3,
             'url_template': 'https://www.thedirtydrummer.com/events?view=calendar&month={month:02d}-{year}'
         },
     ),
@@ -123,7 +132,6 @@ SITES = {
         ('#ffedd5', '#ea580c', '#7c2d12'),
         {
             'type': 'calendar_grid',
-            'months': 3,
             'url_template': 'https://www.gilbertaz.gov/residents/calendar-month-view/-curm-{month}/-cury-{year}',
             'inject_dates': True
         },
@@ -156,7 +164,7 @@ SITES = {
     # --- Libraries ---
     'chandler_lib': (
         'Chandler Public Library',
-        'https://chandler.bibliocommons.com/v2/events?start={today}&end={plus90}',
+        'https://chandler.bibliocommons.com/v2/events?start={today}&end={until}',
         True, 5, 10, 'BiblioCommons - date range URL, &page=N pagination',
         ('#dcfce7', '#16a34a', '#14532d'),
         {
@@ -167,7 +175,7 @@ SITES = {
     ),
     'tempe_lib': (
         'Tempe Public Library',
-        'https://tempepubliclibrary.libnet.info/events?start={today}&end={plus90}',
+        'https://tempepubliclibrary.libnet.info/events?start={today}&end={until}',
         True, 8, 5, 'date-range URL required',
         ('#d1fae5', '#059669', '#064e3b'),
         None,  # Default LLM pagination
@@ -222,7 +230,6 @@ SITES = {
         ('#f5d0fe', '#c026d3', '#4a044e'),
         {
             'type': 'calendar_grid',
-            'months': 3,
             'url_template': 'https://www.tempecenterforthearts.com/events/tca-advanced-components/events-calendar/-curm-{month}/-cury-{year}',
             'inject_dates': True
         },
@@ -335,7 +342,6 @@ SITES = {
         ('#fff3e0', '#e65100', '#bf360c'),
         {
             'type': 'multi_month',
-            'months': 3,
             'url_template': 'https://sweetbasilgourmet.com/{month_name}-class-schedule-2/',
         },
     ),
@@ -543,6 +549,7 @@ TRIM_PATTERNS = {
 
     # OdySea Aquarium — Cloudflare-blocked; no usable artifact, no trim possible
     'odysea':              None,
+
 
 
     # Arizona Mushroom Society — nav menu (duplicated) + login form before events;

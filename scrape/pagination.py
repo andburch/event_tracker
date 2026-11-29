@@ -43,6 +43,15 @@ import logging
 log = logging.getLogger(__name__)
 
 
+def _lookahead_months() -> int:
+    """Calendar months to fetch for month-by-month sources: every month the look-ahead window touches,
+    from this month through the month of today + config.LOOKAHEAD_DAYS (3 or 4 for 90 days)."""
+    import config as app_config
+    now = datetime.now()
+    until = now + timedelta(days=app_config.LOOKAHEAD_DAYS)
+    return (until.year - now.year) * 12 + until.month - now.month + 1
+
+
 def apply_trim(text: str, site_key: str) -> str:
     """
     Strip boilerplate from cleaned HTML text using site-specific patterns.
@@ -89,7 +98,7 @@ def _paginate_multi_month(
 
     url_template supports {month}, {year}, and {month_name} (lowercase).
     """
-    months = config.get('months', 3)
+    months = _lookahead_months()
     url_template = config.get('url_template')
 
     if not url_template:
@@ -263,7 +272,7 @@ def _paginate_calendar_grid(
     site_name: str
 ):
     """Calendar grid pagination: Month-view calendar with date injection."""
-    months = config.get('months', 3)
+    months = _lookahead_months()
     url_template = config.get('url_template')
     inject_dates = config.get('inject_dates', False)
     
@@ -377,7 +386,7 @@ def scrape_with_pagination(
         all_events, fstats = fetch_feed_events(key, start_url, pagination_config)
         warnings += [f"feed failed: {e}" for e in fstats['errors']]
         print(f"  feed: {fstats['items']} items in {fstats['feeds']} feed(s) -> {len(all_events)} events "
-              f"(out of range {fstats['out_of_range']}, duplicates {fstats['duplicates']}, "
+              f"(duplicates {fstats['duplicates']}, "
               f"undated {fstats['undated']}" + (f", ERRORS {len(fstats['errors'])}" if fstats['errors'] else '') + ")")
         page_stats.append({'page': 1, 'url': start_url, 'events': len(all_events), 'text_chars': 0,
                            'duration': round(time.time() - t0, 1), 'feed': fstats})

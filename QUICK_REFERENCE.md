@@ -79,10 +79,10 @@ python tools/check_groq_quota.py           # Check per-minute tokens & daily req
 | Type | When to Use | Config Example |
 |------|-------------|----------------|
 | `None` (LLM) | Most sites with standard pagination | `None` |
-| `multi_month` | Monthly calendars | `{'type': 'multi_month', 'months': 3, 'url_template': '...'}` |
+| `multi_month` | Monthly calendars | `{'type': 'multi_month', 'url_template': '...'}` |
 | `url_param` | ?page=N in URL | `{'type': 'url_param', 'param_name': 'page', 'start_index': 1}` |
 | `js_button` | JavaScript "Next" buttons | `{'type': 'js_button', 'button_selector': 'a.next'}` |
-| `calendar_grid` | Month grids needing date context | `{'type': 'calendar_grid', 'months': 3, 'url_template': '...'}` |
+| `calendar_grid` | Month grids needing date context | `{'type': 'calendar_grid', 'url_template': '...'}` |
 
 ## Troubleshooting
 
