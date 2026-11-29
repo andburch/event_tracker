@@ -10,6 +10,10 @@ Config keys (all optional except 'format'):
     'format':     'rss' or 'ics'
     'feeds':      list of feed URLs, or of {'url': ..., 'venue': ...} (default venue for that feed's
                   events). If omitted, the source's start URL is the only feed.
+    'skip_if':    RSS only. {field: value}: skip items where that field has that value
+                  (e.g. {'bc_is_cancelled': 'true'} for cancelled library events).
+    'start_field', 'end_field': RSS only. The feed has the event's local start/end as named fields
+                  (feedparser keys, e.g. 'bc_start_date_local'): use them instead of reading text.
     'when':       RSS only. 'text' (default): find the date/time in the item title, else its description.
                   'pubdate': the item's pubDate IS the event start (some calendars publish it that way).
     (To filter events by text, e.g. towns or meetings, use EVENT_FILTERS in sources.py: it applies to all sources.)
@@ -112,10 +116,29 @@ def _rss_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int]:
     if parsed.bozo and not parsed.entries:
         raise ValueError(f"not a readable feed ({parsed.bozo_exception})")
     out, undated = [], 0
+    skip_if = cfg.get('skip_if') or {}
     for e in parsed.entries:
+        if any(str(e.get(field, '')).lower() == str(value).lower() for field, value in skip_if.items()):
+            continue
         title = _clean(e.get('title', ''))
         desc = _clean(e.get('summary', '') or e.get('description', ''))
-        if cfg.get('when') == 'pubdate':
+        if cfg.get('start_field'):
+            # The feed gives the local start (and end) as a named field, e.g. BiblioCommons
+            # <bc:start_date_local>2026-11-30T10:00</bc:start_date_local> (feedparser key bc_start_date_local)
+            try:
+                dt = datetime.fromisoformat(e.get(cfg['start_field'], '')[:16])
+            except ValueError:
+                undated += 1
+                continue
+            start_d, start_t, end_d = dt.date(), _fmt_time(dt.strftime('%I:%M%p')), None
+            if dt.hour == 0 and dt.minute == 0:
+                start_t = None
+            try:
+                end = datetime.fromisoformat(e.get(cfg.get('end_field', ''), '')[:16]).date()
+                end_d = end if end > start_d else None
+            except ValueError:
+                pass
+        elif cfg.get('when') == 'pubdate':
             pp = e.get('published_parsed')
             if not pp:
                 undated += 1
@@ -149,6 +172,8 @@ def _ics_items(raw: str, cfg: dict, feed_venue: str) -> tuple[list[dict], int]:
     import icalendar
     import recurring_ical_events
     import config as app_config
+    if not raw.strip():          # some sites answer past their last page with an empty body
+        return [], 0
     today = datetime.now(LOCAL_TZ).date()
     until = today + timedelta(days=app_config.LOOKAHEAD_DAYS)
     out = []

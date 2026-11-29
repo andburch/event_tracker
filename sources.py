@@ -184,14 +184,11 @@ SITES = {
     # --- Libraries ---
     'chandler_lib': (
         'Chandler Public Library',
-        'https://chandler.bibliocommons.com/v2/events?start={today}&end={until}',
-        True, 5, 10, 'BiblioCommons - date range URL, &page=N pagination',
+        'https://gateway.bibliocommons.com/v2/libraries/chandler/rss/events',
+        False, 0, 1, 'BiblioCommons events RSS, paged; start/end from bc: fields; cancelled skipped (was: LLM on the events page)',
         ('#dcfce7', '#16a34a', '#14532d'),
-        {
-            'type': 'url_param',
-            'param_name': 'page',
-            'start_index': 1,
-        },
+        {'type': 'feed', 'format': 'rss', 'page_param': 'page',
+         'start_field': 'bc_start_date_local', 'end_field': 'bc_end_date_local', 'skip_if': {'bc_is_cancelled': 'true'}},
     ),
     'tempe_lib': (
         'Tempe Public Library',
@@ -238,10 +235,10 @@ SITES = {
     ),
     'asu_kerr': (
         'ASU Kerr Cultural Center',
-        'https://asukerr.com/events/',
-        True, 5, 5, 'WordPress + The Events Calendar plugin',
+        'https://asukerr.com/events/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal export, paged (was: LLM on the events page)',
         ('#fef3c7', '#d97706', '#78350f'),
-        None,  # Default LLM pagination (LLM extracts /page/N/ URLs)
+        {'type': 'feed', 'format': 'ics', 'page_param': 'tribe_paged'},
     ),
     'tca': (
         'Tempe Center for the Arts',
@@ -265,10 +262,10 @@ SITES = {
     # --- Previously disabled venues (now using LLM scraper) ---
     'dbg': (
         'Desert Botanical Garden',
-        'https://www.dbg.org/events/',
-        True, 10, 1, 'Single page, no per-event URLs',
+        'https://www.dbg.org/events/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal export, paged (was: LLM; it was finding only a handful of events)',
         ('#f0fdf4', '#22c55e', '#14532d'),
-        None,  # Single page, no pagination
+        {'type': 'feed', 'format': 'ics', 'page_param': 'tribe_paged'},
     ),
     'odysea': (
         'OdySea Aquarium',
@@ -323,10 +320,10 @@ SITES = {
     # --- Farms / gardens ---
     'farm_south_mtn': (
         'The Farm at South Mountain',
-        'https://thefarmatsouthmountain.com/event/list/',
-        True, 5, 3, 'WordPress + The Events Calendar plugin',
+        'https://thefarmatsouthmountain.com/events/list/?ical=1',
+        False, 0, 1, 'The Events Calendar iCal export (was: LLM on the events page)',
         ('#e8f5e9', '#2e7d32', '#1b5e20'),
-        None,  # Default LLM pagination
+        {'type': 'feed', 'format': 'ics'},
     ),
     'summerwinds': (
         'SummerWinds Nursery',
@@ -539,7 +536,7 @@ TRIM_PATTERNS = {
     'mesa':                "\nEvents listing\n",
 
     # Chandler Public Library (BiblioCommons) — filter sidebar before listing
-    'chandler_lib':        "\nEvent items\n",
+    'chandler_lib':        None,   # feed source
 
     # Tempe Public Library — complex calendar UI (~175 lines); cut right before events
     'tempe_lib':           "\nCreate Brochure\n",
@@ -557,7 +554,7 @@ TRIM_PATTERNS = {
     'scottsdale_arts':     "\nCalendar View\nFilter\n",
 
     # ASU Kerr Cultural Center — filter accordions; last accordion is Series
-    'asu_kerr':            "\nSeries\n:\n",
+    'asu_kerr':            None,   # feed source
 
     # Tempe Center for the Arts — CivicPlus calendar (same pattern as gilbert)
     'tca':                 "\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\n",
@@ -566,7 +563,7 @@ TRIM_PATTERNS = {
     'downtown_tempe':      "\nWalks / Runs\nTempe Beach Park\nASU\n",
 
     # Desert Botanical Garden — enormous cookie-consent block (~1000 lines before events)
-    'dbg':                 "\nClose filter\nLimited-Time\nLimited-Time\n",   # page redesigned (Nov 2026)
+    'dbg':                 None,   # feed source
 
     # OdySea Aquarium — Cloudflare-blocked; no usable artifact, no trim possible
     'odysea':              None,
@@ -588,7 +585,7 @@ TRIM_PATTERNS = {
     'changing_hands':      None,
 
     # The Farm at South Mountain — WordPress Events Calendar search/view nav
-    'farm_south_mtn':      "\nSelect date.\n",
+    'farm_south_mtn':      None,   # feed source
 
     # SummerWinds Nursery — intro paragraph + location filter tabs
     'summerwinds':         "\nOnline\n(0)\n",
@@ -669,4 +666,6 @@ EVENT_FILTERS = {
     'aznps': {'include': r"\bPhoenix\b"},
     # "Open Hours" just means the space is open (~60 entries per 90 days), not an event
     'heatsync': {'exclude': r"^Open Hours$"},
+    # Daily/nightly attractions included with admission (~165 copies per 90 days): clutter, not events
+    'dbg': {'exclude': r"^(Winter Garden After Dark|Cactus Clubhouse|Super Bloom Art Exhibit)$"},
 }
