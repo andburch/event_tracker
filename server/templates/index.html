@@ -190,6 +190,8 @@
                 <div class="filter-group" style="justify-content: flex-end; gap: 8px;">
                     <label>&nbsp;</label>
                     <button type="submit" class="apply-btn">Apply</button>
+                    <button type="button" class="apply-btn" onclick="nextThreeDays()"
+                            title="Today through the day after tomorrow, best matches first, keeping your source selection">Next 3 days</button>
                     <button type="button" class="clear-btn" onclick="window.location.href='/'">Reset</button>
                 </div>
             </div>
@@ -234,6 +236,16 @@
     <script>
         function selectAllSources() {
             document.querySelectorAll('.source-checkboxes input[type="checkbox"]').forEach(cb => cb.checked = true);
+        }
+        // Today + the next 2 days, sorted by relevance; keeps the checked sources and applies right away.
+        function nextThreeDays() {
+            const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const today = new Date(), end = new Date();
+            end.setDate(today.getDate() + 2);
+            document.getElementById('start-date').value = iso(today);
+            document.getElementById('end-date').value = iso(end);
+            document.getElementById('sort-by').value = 'score';
+            document.getElementById('filter-form').submit();
         }
         function clearSources() {
             document.querySelectorAll('.source-checkboxes input[type="checkbox"]').forEach(cb => cb.checked = false);

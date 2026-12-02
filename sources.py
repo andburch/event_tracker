@@ -337,9 +337,10 @@ SITES = {
     'valley_bar': (
         'Valley Bar',
         'https://www.valleybarphx.com/calendar/',
-        True, 8, 1, 'TicketWeb JS calendar, all events in var all_events JSON',
+        True, 8, 4, 'FullCalendar month view (TicketWeb links); "Next Month" button for later months',
         ('#e3f2fd', '#1565c0', '#0d47a1'),
-        None,  # Single page, JS-rendered
+        # The page shows one month at a time (it used to load every event at once); click through ~4 months.
+        {'type': 'js_button', 'button_selector': '.next-btn', 'disabled_check': 'simple', 'wait_after_click': 5},
     ),
 
     # --- Beer bars ---
