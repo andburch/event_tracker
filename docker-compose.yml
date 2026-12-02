@@ -4,7 +4,7 @@ services:
     image: event_tracker:latest
     command: gunicorn -w 2 -b 0.0.0.0:5000 --timeout 120 wsgi:app
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"   # localhost only; Tailscale forwards tailnet :5000 here (tailscale serve --tcp 5000). See CLAUDE.md
     volumes:
       - .:/app
       - events_data:/data
@@ -42,7 +42,7 @@ services:
     image: ollama/ollama
     profiles: ["ollama"]
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
