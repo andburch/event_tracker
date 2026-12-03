@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Send a push alert via Telegram and ntfy.sh. Usage: notify.sh "Title" "Message"
 # Optional: NTFY_PRIORITY=low|default|high|urgent (default high).
-# Optional: NOTIFY_BUTTONS='<json rows>' adds Telegram buttons (tg_notify.py --buttons format). If the buttons are
-# refused, the alert is sent again without them: a bad button never stops an alert.
+# Optional: NOTIFY_BUTTONS='<json rows>' adds Telegram buttons (tg_notify.py --buttons format). tg_notify drops any
+# button it (or Telegram) refuses and still sends the alert: a bad button never stops an alert.
 # high/urgent alerts are sent twice: now, and a "(repeat)" that ntfy.sh itself
 # delivers 30 min later (Delay header), in case the phone's push was dropped.
 # Topic lives in ~/.config/homeserver-alerts/topic (subscribe to it in the ntfy app).
@@ -16,14 +16,7 @@ case "$PRIORITY" in high|urgent) TAGS=warning ;; *) TAGS=white_check_mark ;; esa
 TG_OK=1
 if [ "${NOTIFY_TELEGRAM:-1}" = 1 ] && [ -r /home/ubuntu/.config/homeserver-alerts/telegram_token ]; then
   QUIET=""; [ "$PRIORITY" = low ] || [ "$PRIORITY" = min ] && QUIET="--quiet"
-  if [ -n "${NOTIFY_BUTTONS:-}" ]; then
-    python3 /home/ubuntu/maintenance/tg_notify.py "$1" "$2" $QUIET --buttons "$NOTIFY_BUTTONS"; rc=$?
-    if [ "$rc" = 2 ]; then   # buttons refused (nothing was sent): send without them
-      python3 /home/ubuntu/maintenance/tg_notify.py "$1" "$2" $QUIET || TG_OK=0
-    elif [ "$rc" != 0 ]; then TG_OK=0; fi
-  else
-    python3 /home/ubuntu/maintenance/tg_notify.py "$1" "$2" $QUIET || TG_OK=0
-  fi
+  python3 /home/ubuntu/maintenance/tg_notify.py "$1" "$2" $QUIET ${NOTIFY_BUTTONS:+--buttons "$NOTIFY_BUTTONS"} || TG_OK=0
 fi
 curl -fsS --max-time 15 -H "Title: $1" -H "Priority: $PRIORITY" -H "Tags: $TAGS" \
   -d "$2" "$URL" > /dev/null || { [ "$TG_OK" = 1 ] && [ "${NOTIFY_TELEGRAM:-1}" = 1 ] || exit 1; }
