@@ -181,7 +181,7 @@ python score_events.py [--all]
 | `tools/` | CLI utilities: `test_scraper.py` (no-DB scrape test), `tools/check_groq_quota.py` (per-minute quota). |
 | `database/models.py` | SQLAlchemy models + engine setup + WAL bootstrap + seed data. |
 | `recommender/llm_filter.py` | `run_batch_scoring()`, `score_events()` (read-only for UI), `maybe_update_preference_summary()`. |
-| `server/app.py` | Flask routes: event list, calendar, profile, health, llm-usage, feedback, pin, score subprocess. |
+| `server/app.py` | Flask routes: event list, calendar, profile, health, llm-usage, feedback, pin, score subprocess, and `GET /api/events` (JSON for the Telegram bot). |
 | `wsgi.py` | gunicorn entry point (`app` export). |
 | `config.py` | Env-driven config: API keys, DB URL, Ollama URL, chunking params, retry/backoff. |
 
@@ -228,6 +228,10 @@ python3 debug/source.py <key>      # config inspection (no fetch)
 ```
 
 All of these use `debug/utils.py` and write to the same `debug_artifacts/<key>/` as production scrapes.
+
+## Telegram bot (outside this repo)
+
+`~/telegram-bot` reads `GET /api/events` (upcoming only; pinned first when sorted by score; bad parameters give 400) and its buttons call `POST /pin {"event_id", "pinned": true}` (explicit, so a double tap can't unpin; without `pinned` the route still toggles for the web UI) and `POST /feedback {"event_id", "interested": false}`. The Thursday digest (`scripts/weekly_digest.sh`) sends the bot's digest with buttons to Telegram and falls back to the plain one. Alerts pass optional buttons to Telegram via `NOTIFY_BUTTONS` in `scripts/notify.sh`. Tests: `docker exec -w /app event_tracker-web-1 python -m unittest discover -s tests`.
 
 ## Observability
 

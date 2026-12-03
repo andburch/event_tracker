@@ -92,6 +92,7 @@ Scoring is **manual** in both setups — `llm_scraper.py` doesn't trigger it, an
 - `/profile` — taste profile + feedback history
 - `/health` — per-source scraper run history
 - `/llm-usage` — rolling 24h Groq token and request usage (authoritative for daily-limit watching)
+- `/api/events` — upcoming events as JSON (`?start=&end=&sort=score|date&q=&limit=`), read by the Telegram bot (`~/telegram-bot`) for `/today`, `/weekend`, `/search` and the Thursday digest; the bot's 📌/👎 buttons call `/pin` (with an explicit `"pinned": true`) and `/feedback`
 
 ## Event Sources
 

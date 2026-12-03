@@ -129,7 +129,8 @@ python3 debug/collect_artifacts.py       # Collect page_1_cleaned.txt for all si
 | `/profile` | User preferences |
 | `/health` | Scraper health dashboard |
 | `/feedback` | Submit interested/not interested |
-| `/pin` | Toggle event pinned status |
+| `/pin` | Pin/unpin an event: `{"event_id"}` toggles (web UI); `{"event_id", "pinned": true}` sets it (Telegram bot) |
+| `/api/events` | Upcoming events as JSON for the Telegram bot: `?start=&end=&sort=score\|date&q=&limit=` |
 
 ## Database Tables
 
