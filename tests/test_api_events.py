@@ -1,25 +1,17 @@
 """Tests for GET /api/events (the Telegram bot's contract). Uses a throwaway SQLite file, never events.db.
 
 Run (inside the container, which has the app's dependencies):
-    docker exec -w /app event_tracker-web-1 python -m unittest tests.test_api_events -v
+    docker exec -w /app event_tracker-web-1 python -m unittest discover -s tests -v
 """
 import os
-import shutil
 import sys
-import tempfile
 import unittest
 from datetime import datetime, timedelta
 
-_DB = os.path.join(tempfile.mkdtemp(prefix='api_events_test_'), 'test.db')
-os.environ['DATABASE_URL'] = f'sqlite:///{_DB}'   # must be set before the app/models are imported
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-import config  # noqa: E402
-config.DATABASE_URL = os.environ['DATABASE_URL']
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tempdb  # noqa: E402,F401  (must come before the app imports)
 from database.models import Session, Event  # noqa: E402
 from server.app import app  # noqa: E402
-
-assert str(Session.kw['bind'].url).endswith('test.db'), 'refusing to run against a real database'
 
 
 class ApiEventsTest(unittest.TestCase):
@@ -27,7 +19,7 @@ class ApiEventsTest(unittest.TestCase):
     def setUpClass(cls):
         today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
         s = Session()
-        s.query(Event).delete()
+        s.query(Event).delete()   # the shared temp DB may hold rows from other test modules
         rows = [
             # title, days from today, hour, minute, score, pinned, venue, description
             ('Yesterday show', -1, 19, 0, 0.9, False, 'Fibber', ''),
@@ -45,10 +37,6 @@ class ApiEventsTest(unittest.TestCase):
         cls.today = today
         cls.client = app.test_client()
 
-    @classmethod
-    def tearDownClass(cls):
-        Session.kw['bind'].dispose()
-        shutil.rmtree(os.path.dirname(_DB), ignore_errors=True)
 
     def get(self, query=''):
         return self.client.get('/api/events' + query)

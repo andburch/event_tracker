@@ -700,7 +700,9 @@ def event_ics(event_id):
 
 @app.route('/pin', methods=['POST'])
 def pin():
-    """Toggle the pinned/shortlist status of an event. Expects JSON: {"event_id": <int>}"""
+    """Pin/unpin an event (the shortlist). JSON: {"event_id": <int>, "pinned": <bool, optional>}.
+    Without "pinned" it toggles (the web UI). With it, it sets that value, so a repeated or late
+    request can't undo itself (the Telegram bot always sends it)."""
     data = request.json
     if not data:
         return jsonify({'status': 'error', 'message': 'No JSON data provided'}), 400
@@ -710,15 +712,18 @@ def pin():
     # Validate input
     if event_id is None:
         return jsonify({'status': 'error', 'message': 'event_id is required'}), 400
-    if not isinstance(event_id, int):
+    if not isinstance(event_id, int) or isinstance(event_id, bool):
         return jsonify({'status': 'error', 'message': 'event_id must be an integer'}), 400
-    
+    want = data.get('pinned')
+    if want is not None and not isinstance(want, bool):
+        return jsonify({'status': 'error', 'message': 'pinned must be a boolean'}), 400
+
     session = Session()
     try:
         event = session.query(Event).get(event_id)
         if not event:
             return jsonify({'status': 'error', 'message': 'Event not found'}), 404
-        event.pinned = not event.pinned
+        event.pinned = (not event.pinned) if want is None else want
         session.commit()
         pinned = event.pinned
         return jsonify({'status': 'success', 'pinned': pinned})
