@@ -10,6 +10,11 @@ GET  /calendar   Monthly calendar view of events
 GET  /profile    View user taste profile and feedback history
 POST /profile    Save updated taste_prompt
 GET  /api/events Upcoming events as JSON (for the Telegram bot)
+POST /pin        Pin/unpin an event (toggle, or an explicit "pinned")
+POST /score      Start a background scoring run (score_events.py)
+GET  /llm-usage  LLM token usage dashboard
+POST /profile/summary  Save a hand-edited preference summary
+GET  /shortlist.ics, /event/<id>.ics  Calendar files for pinned events / one event
 
 Run with:
     python server/app.py
@@ -17,6 +22,7 @@ Server starts on http://localhost:5000
 """
 
 from flask import Flask, render_template, request, jsonify, redirect, Response
+from types import SimpleNamespace
 from urllib.parse import urlencode
 import sys
 import os
@@ -29,7 +35,7 @@ from database.models import (
     PreferenceProfileHistory, ScraperRun, LLMCall, GroqModelLimit, GroqRateLimitEvent,
     utcnow,
 )
-from recommender.llm_filter import score_events, get_profile, maybe_update_preference_summary
+from recommender.llm_filter import score_events, maybe_update_preference_summary
 from datetime import datetime, timedelta, date
 import calendar
 from sqlalchemy import func, or_
@@ -60,13 +66,6 @@ app = Flask(__name__)
 _PHOENIX_UTC_OFFSET = timedelta(hours=7)
 
 
-def utc_to_phoenix(dt: datetime) -> datetime:
-    """Convert a naive UTC datetime to a naive Phoenix (MST, UTC-7) datetime."""
-    if dt is None:
-        return None
-    return dt - _PHOENIX_UTC_OFFSET
-
-
 def phoenix_now() -> datetime:
     """Return the current time as a naive Phoenix datetime."""
     return utcnow() - _PHOENIX_UTC_OFFSET
@@ -93,9 +92,37 @@ def _today_start() -> datetime:
     return datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def _sources_for_filter(session) -> list:
+    """Source keys that have events, sorted by display name (the source filter dropdowns)."""
+    keys = [row[0] for row in session.query(Event.source).distinct().all()]
+    return sorted(keys, key=lambda key: SOURCE_NAMES.get(key, key))
+
+
+def _is_paused(key) -> bool:
+    """A source whose note (SITES[key][5]) starts with "PAUSED" is kept in config but not scheduled."""
+    return (SITES[key][5] or '').upper().startswith('PAUSED')
+
+
+def _display_name_key(key) -> str:
+    return SOURCE_NAMES.get(key, key).lower()
+
+
 def _is_all_day(dt: datetime) -> bool:
     """Events with the 12:34 sentinel time are treated as all-day."""
     return dt.hour == 12 and dt.minute == 34
+
+
+def _description_with_source(event) -> str:
+    """The event's description (first 1500 characters), then a blank line and 'Source: <url>'.
+    Either part may be missing; '' if both are. Used by the Google Calendar link and the .ics files."""
+    parts = []
+    if event.description:
+        parts.append(event.description[:1500])
+    if event.url:
+        if parts:
+            parts.append('\n\n')
+        parts.append(f'Source: {event.url}')
+    return ''.join(parts)
 
 
 def event_to_gcal_url(event) -> str:
@@ -126,15 +153,9 @@ def event_to_gcal_url(event) -> str:
         'ctz': 'America/Phoenix',
     }
 
-    details_parts = []
-    if event.description:
-        details_parts.append(event.description[:1500])
-    if event.url:
-        if details_parts:
-            details_parts.append('\n\n')
-        details_parts.append(f'Source: {event.url}')
-    if details_parts:
-        params['details'] = ''.join(details_parts)
+    details = _description_with_source(event)
+    if details:
+        params['details'] = details
 
     if event.venue:
         params['location'] = event.venue
@@ -226,14 +247,7 @@ def events_to_ics(events, calendar_name: str = 'Phoenix Events') -> str:
             dtend_line = f'DTEND:{end_utc.strftime("%Y%m%dT%H%M%SZ")}'
 
         # Compose description: event body + source URL footer
-        desc_parts = []
-        if ev.description:
-            desc_parts.append(ev.description[:1500])
-        if ev.url:
-            if desc_parts:
-                desc_parts.append('\n\n')
-            desc_parts.append(f'Source: {ev.url}')
-        description = ''.join(desc_parts)
+        description = _description_with_source(ev)
 
         event_lines = [
             'BEGIN:VEVENT',
@@ -294,7 +308,7 @@ def index():
         # silently drop events whose start time already passed today — including
         # the 12:34 sentinel "no specified time" events, which have unknown times
         # and shouldn't disappear just because 12:34 PM is in the past.
-        today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = _today_start()
         query = session.query(Event).filter(Event.date >= today_start)
 
         # Apply optional filters
@@ -323,8 +337,7 @@ def index():
         ).order_by(Event.date).all()
 
         # Build source list sorted alphabetically by display name for the filter dropdown
-        raw_sources = [s[0] for s in session.query(Event.source).distinct().all()]
-        sources = sorted(raw_sources, key=lambda s: SOURCE_NAMES.get(s, s))
+        sources = _sources_for_filter(session)
 
         # Attach cached scores and sort
         scored_events = score_events(events)
@@ -411,29 +424,16 @@ def health():
     """
     Scraper health dashboard.
 
-    Shows per-scraper stats for the last 7 days:
-    - Last run timestamp and event yield
-    - Average events per run
-    - Success rate
-    - Status badge (Healthy / Warning / Error) based on yield and error rate
-
-    Status logic (evaluated in order):
-    1. No runs in last 7 days       -> Warning (No Runs)
-    2. Last run raised an exception -> Error
-    3. Last run returned 0 events   -> Warning (Empty)
-    4. Last run < 50% of average    -> Warning (Low Yield)
-    5. Success rate >= 80%          -> Healthy
-    6. Success rate >= 50%          -> Warning
-    7. Otherwise                    -> Error
+    Per-scraper stats: last run, event yield, average events per run, success rate.
+    The status badge rules (Healthy / Flaky / Warning / Error ...) live in the template,
+    health.html (its status block), not here.
     """
     session = Session()
     try:
         # Sources whose note starts with "PAUSED" (see sources.py) are kept in
         # config but not scheduled; show them under "Disabled" with the reason.
-        _paused = lambda k: (SITES[k][5] or '').upper().startswith('PAUSED')
-        _by_name = lambda k: SOURCE_NAMES.get(k, k).lower()
-        active_scrapers   = sorted([k for k in SITES if not _paused(k)], key=_by_name)
-        disabled_scrapers = sorted([k for k in SITES if _paused(k)], key=_by_name)
+        active_scrapers   = sorted([k for k in SITES if not _is_paused(k)], key=_display_name_key)
+        disabled_scrapers = sorted([k for k in SITES if _is_paused(k)], key=_display_name_key)
         source_notes      = {k: SITES[k][5] for k in SITES}
 
         # Event counts per source (total and future)
@@ -575,8 +575,7 @@ def calendar_view():
         prev_year,  prev_month = (year - 1, 12) if month == 1  else (year, month - 1)
         next_year,  next_month = (year + 1, 1)  if month == 12 else (year, month + 1)
 
-        raw_sources = [s[0] for s in session.query(Event.source).distinct().all()]
-        sources = sorted(raw_sources, key=lambda s: SOURCE_NAMES.get(s, s))
+        sources = _sources_for_filter(session)
 
         return render_template(
             'calendar.html',
@@ -840,16 +839,16 @@ def llm_usage():
     """
     LLM token usage dashboard.
 
-    Renders four sections (template: llm_usage.html):
+    Renders six sections (template: llm_usage.html; the sixth is "LLM Errors"):
       1. Today's budget     — Per (key, model) rolling 24h token usage vs TPD,
                               plus "next tick" (when the oldest in-window call
                               rolls off) and "free at" (if currently over limit).
-      2. Usage chart        — Stacked line chart of rolling 24h % of TPD over
-                              the last 7 days, per model. Non-stacked because
-                              percentages of different TPDs can't be summed.
+      2. Usage chart        — Line chart of rolling 24h % of TPD over the last
+                              7 days, per model. Not stacked, because percentages
+                              of different TPDs can't be summed.
       3. Daily table        — Token usage by day × (key, model) over last 7 days.
       4. All-time totals    — Per model: total calls, tokens, avg tokens/call.
-      5. Recent calls log   — Last 100 Groq calls with full details.
+      5. Recent calls log   — Last 25 Groq calls with full details.
 
     All data is queried fresh from the llm_calls table; rate limits are
     cross-referenced against groq_model_limits.
@@ -898,9 +897,9 @@ def llm_usage():
         from llm.rate_limiter import _available_keys
         configured = list(dict.fromkeys(config.LLM_SCRAPING_MODELS + config.LLM_SCORING_MODELS))
         seen = {(r.api_key_label, r.model) for r in budget_rows}
-        class _Zero:
-            def __init__(self, k, m): self.api_key_label, self.model, self.calls, self.tokens, self.avg_dur = k, m, 0, 0, 0
-        budget_rows = list(budget_rows) + [_Zero(k, m) for m in configured for k, _ in _available_keys() if (k, m) not in seen]
+        unused = [SimpleNamespace(api_key_label=k, model=m, calls=0, tokens=0, avg_dur=0)   # an empty usage row
+                  for m in configured for k, _ in _available_keys() if (k, m) not in seen]
+        budget_rows = list(budget_rows) + unused
 
         budget = []
         for r in budget_rows:
@@ -1037,7 +1036,7 @@ def llm_usage():
         ).filter(LLMCall.provider == 'groq'
         ).group_by(LLMCall.model).order_by(func.count(LLMCall.id).desc()).all()
 
-        # --- 429 audit log (most recent 50) ---
+        # --- 429 audit log (most recent 25) ---
         rate_limit_events = session.query(GroqRateLimitEvent).filter(
             GroqRateLimitEvent.timestamp >= week_ago
         ).order_by(GroqRateLimitEvent.id.desc()).limit(25).all()

@@ -18,6 +18,7 @@ SUPPORTED PAGINATION TYPES
 3. 'url_param'     - Increment URL parameter (?page=N, &page=N, pageindex=N)
 4. 'js_button'     - Click JavaScript pagination buttons (no URL change)
 5. 'calendar_grid' - Month-view calendar with date injection for LLM context
+6. 'feed'          - RSS/iCal feed, no LLM (scrape/feeds.py)
 
 ADDING A NEW SCRAPER
 --------------------
@@ -30,7 +31,6 @@ See HOW_TO_ADD_SCRAPERS.md for detailed examples.
 
 import re, time, calendar as cal_mod
 from datetime import datetime, timedelta
-from typing import Callable
 from selenium.webdriver.common.by import By
 from scrape.core import (
     fetch_requests, fetch_selenium, close_driver, get_driver,
@@ -106,13 +106,12 @@ def _paginate_multi_month(
 
     print(f"  Multi-month scraping: {months} months")
 
-    import calendar as _cal
     base_date = datetime.now()
     for i in range(months):
         month_date = base_date + timedelta(days=30 * i)
         url = url_template.format(
             month=month_date.month, year=month_date.year,
-            month_name=_cal.month_name[month_date.month].lower(),
+            month_name=cal_mod.month_name[month_date.month].lower(),
         )
         
         print(f"  Month {i+1}: {url}")
@@ -194,7 +193,6 @@ def _paginate_js_button(
     site_name: str
 ):
     """JavaScript button pagination: Click buttons to navigate pages."""
-    from selenium.webdriver.common.by import By
     
     button_selector = config.get('button_selector')
     disabled_check = config.get('disabled_check', 'attribute')
@@ -343,9 +341,9 @@ def scrape_with_pagination(
     max_pages: int,
     pagination_config: dict | None,
     provider: str = None,
-) -> list[dict]:
+) -> tuple[list[dict], list[str]]:
     """
-    Main pagination engine entry point.
+    Main pagination engine entry point. Returns (events, warnings).
     
     Args:
         key: Site key (e.g., 'fibber', 'chandler')

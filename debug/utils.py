@@ -6,12 +6,12 @@ Not run directly -- imported only.
 Provides:
   1. Bootstrap  -- path setup + .env loading
   2. Source     -- SITES lookup with clean error messages
-  3. Artifacts  -- save/load files in /tmp/debug/{source}/
+  3. Artifacts  -- save/load files in debug_artifacts/{source}/
   4. Formatting -- banner(), step(), fmt_size(), fmt_time(), estimate_tokens()
   5. Validation -- JS placeholder detection, date-parse debugging
 """
 
-import os, sys, re, time
+import os, sys
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
@@ -76,7 +76,7 @@ def _ensure_debug_dir(source: str) -> str:
 
 
 def save_artifact(source: str, filename: str, content: str) -> str:
-    """Write content to /tmp/debug/{source}/{filename} and return the full path."""
+    """Write content to debug_artifacts/{source}/{filename} and return the full path."""
     dirpath = _ensure_debug_dir(source)
     filepath = os.path.join(dirpath, filename)
     with open(filepath, 'w') as f:
@@ -86,7 +86,7 @@ def save_artifact(source: str, filename: str, content: str) -> str:
 
 def load_artifact(source: str, filename: str) -> str:
     """
-    Load /tmp/debug/{source}/{filename}.
+    Load debug_artifacts/{source}/{filename}.
     Exits with a clear error if the file doesn't exist.
     """
     filepath = os.path.join(DEBUG_DIR, source, filename)

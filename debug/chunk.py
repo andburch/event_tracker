@@ -16,7 +16,7 @@ USAGE
 Saves: /tmp/debug/{source}/page_N_chunk_M.txt  (one file per chunk)
 """
 
-import sys, os, time, argparse
+import sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from debug import utils as u

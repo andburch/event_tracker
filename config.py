@@ -42,10 +42,8 @@ GROQ_FALLBACK_TO_OLLAMA = os.getenv('GROQ_FALLBACK_TO_OLLAMA', 'false').lower() 
 # Proxy settings (optional)
 # ---------------------------------------------------------------------------
 
-# Set these in .env if a proxy is required.
-# Example: HTTP_PROXY=http://proxy.example.com:8080
-HTTP_PROXY  = os.getenv('HTTP_PROXY')
-HTTPS_PROXY = os.getenv('HTTPS_PROXY')
+# Set HTTP_PROXY / HTTPS_PROXY in .env if a proxy is required (see .env.example). Nothing here reads
+# them: load_dotenv() puts them in the environment, and `requests` picks them up from there itself.
 
 # ---------------------------------------------------------------------------
 # Database
@@ -54,17 +52,6 @@ HTTPS_PROXY = os.getenv('HTTPS_PROXY')
 # SQLite file stored in the project root. Path is relative to wherever the
 # process is launched from (typically the repo root).
 DATABASE_URL = os.environ.get('DATABASE_URL', 'sqlite:///events.db')
-
-# ---------------------------------------------------------------------------
-# Phoenix Valley geographic bounds
-# ---------------------------------------------------------------------------
-
-# Center-point coordinates used for any distance-based filtering.
-# Currently informational — scrapers target specific venues rather than
-# doing radius searches, but these are available if needed.
-PHOENIX_LAT = 33.4484
-PHOENIX_LON = -112.0740
-SEARCH_RADIUS_MILES = 30  # Maximum distance from center to consider "local"
 
 # ---------------------------------------------------------------------------
 # LLM Provider
@@ -102,7 +89,7 @@ LLM_SCORING_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']
 LLM_REASONING_EFFORT = {'openai/gpt-oss-120b': 'low', 'openai/gpt-oss-20b': 'low', 'qwen/qwen3.8-27b': 'none'}
 # Output-token limit per Groq call. Unset, Groq's defaults (gpt-oss 3072, qwen 2048) cut off the
 # event list on dense pages (Gilbert, Nov 2026: replies stopped at exactly the default; chunks lost
-# most or all events). Free tier allows more; TPM is 8000, so keep prompt + output under that.
+# most or all events). A large limit is not rejected against TPM (tested Nov 2026; see CLAUDE.md).
 LLM_MAX_OUTPUT_TOKENS = 8192
 
 

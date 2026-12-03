@@ -90,7 +90,7 @@ class GroqRateLimiter:
 
         Args:
             label: Key label ('groq_key_1', 'groq_key_2')
-            model: Model name (e.g. 'llama-3.3-70b-versatile')
+            model: Model name (e.g. 'openai/gpt-oss-120b')
             error: The openai.RateLimitError exception (or an error string for tests)
         """
         error_str = self._extract_error_str(error)

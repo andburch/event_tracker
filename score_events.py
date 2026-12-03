@@ -2,9 +2,10 @@
 """
 score_events.py -- Run LLM batch scoring on events.
 
-IMPORTANT: This is a MANUAL step. Nothing in the scrape pipeline or web UI
-triggers it automatically. Run it yourself after scraping, or after changing
-your taste profile at /profile.
+Scraping never scores. This runs daily from events-score.timer, from
+scripts/weekly_digest.sh (before the Thursday digest), and from the web UI's
+Score button (POST /score). Run it yourself after changing your taste profile
+at /profile (with --all).
 
 Usage:
     python score_events.py            # Score only events where score IS NULL
@@ -15,9 +16,9 @@ Usage:
                                       # has been updated by accumulated feedback.
 
 Scoring shares the multi-key Groq rate limiter with scraping via
-llm_provider.call_llm(), so it will switch keys/models on 429, classify
+llm.provider.call_llm(), so it will switch keys/models on 429, classify
 TPM vs daily limits, and fall back to Ollama if all Groq combinations are
-daily-exhausted.
+daily-exhausted and GROQ_FALLBACK_TO_OLLAMA=true.
 """
 
 import sys

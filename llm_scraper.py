@@ -1,10 +1,10 @@
 """
 llm_scraper.py -- Production LLM-based event scraper
 
-Imports all fetch/LLM/site logic from llm_scrape_core. This file only
+Imports all fetch/LLM/site logic from scrape/core.py and scrape/pagination.py. This file only
 contains DB persistence, date parsing, and the CLI entry point.
 
-Uses pagination_engine for all scraping - no site-specific code here.
+Uses scrape/pagination.py (scrape_with_pagination) for all scraping - no site-specific code here.
 
 Usage:
     python llm_scraper.py              # scrape all sites
@@ -18,7 +18,7 @@ Run scoring separately after scraping:
 
 import sys, time, re
 import config
-from datetime import datetime, timedelta, date as date_type
+from datetime import datetime, timedelta
 from database.models import Session, Event, ScraperRun, utcnow
 from scrape.core import close_driver, apply_event_filters, beyond_lookahead
 from scrape.pagination import scrape_with_pagination
@@ -148,10 +148,10 @@ def scrape_and_save(
     provider: str = None,
 ) -> tuple[int, int, bool, str | None]:
     """
-    Scrape one site via pagination engine and save new events to the database.
-    
-    This function is now a thin wrapper around pagination_engine.scrape_with_pagination().
-    All pagination logic has been moved to the engine - this just handles DB persistence.
+    Scrape one site via scrape/pagination.py and save new events to the database.
+
+    A thin wrapper around scrape.pagination.scrape_with_pagination(): all pagination logic is there;
+    this just handles DB persistence.
 
     Args:
         key: Site key from SITES dict (e.g., 'fibber', 'mesa')

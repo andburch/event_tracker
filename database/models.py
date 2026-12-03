@@ -10,6 +10,7 @@ preference_profile_history — Append-only log of every AI-generated summary.
 scraper_runs             — Audit log of every scraper execution.
 llm_calls                — Per-call timing record for every LLM API call made.
 groq_model_limits        — Per-model rate limits from Groq docs (seeded at startup).
+groq_rate_limit_events   — 429s and other LLM errors, shown under "LLM Errors" on /llm-usage.
 
 The engine and Session factory are created at module import time so any file
 that does `from database.models import Session` gets a ready-to-use factory.
@@ -153,10 +154,10 @@ class ScraperRun(Base):
     """
     Audit log of every scraper execution.
 
-    Written by scraper_runner.py after each scraper finishes (success or failure).
+    Written by llm_scraper.py main() after each scraper finishes (success or failure).
     Used by the /health dashboard to show yield trends and error rates.
 
-    events_found  — Total events returned by scraper.scrape()
+    events_found  — Total events found, before EVENT_FILTERS
     events_added  — Subset that were new (not already in DB)
     success       — False if scraper raised an exception
     error_message — Exception string if success=False, else None
@@ -189,8 +190,8 @@ class LLMCall(Base):
     """
     Per-call timing record for every LLM API call made by the app.
 
-    Used to compare Groq vs Ollama performance on the /health dashboard.
-    Written by llm_provider._log_call() after every successful call_llm() call.
+    Used to compare Groq vs Ollama performance on the /llm-usage dashboard.
+    Written by llm.provider._log_call() after every successful call_llm() call.
 
     call_type: 'scraping', 'scoring', or 'summary'
     """

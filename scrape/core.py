@@ -3,7 +3,7 @@ scrape/core.py -- Shared core for LLM-based event extraction
 
 Contains all fetch, clean, chunk, and LLM-call logic used by both:
   - tools/test_scraper.py  (CLI test harness, prints results, no DB writes)
-  - llm_scraper.py       (production runner, saves to DB, runs scoring)
+  - llm_scraper.py       (production runner, saves to DB; scoring is separate)
 
 HOW IT WORKS
 ------------
@@ -28,7 +28,7 @@ KNOWN LIMITATIONS
   - Pages requiring login or special cookies are not supported.
 """
 
-import re, json, time, os, shutil, requests, urllib3, logging, threading
+import re, json, time, shutil, requests, urllib3, logging, threading
 import openai
 from datetime import datetime
 from bs4 import BeautifulSoup
@@ -112,7 +112,7 @@ def clean_html(html: str) -> str:
     return text
 
 # ---------------------------------------------------------------------------
-# Text chunking
+# JSON salvage (a response cut off mid-list)
 # ---------------------------------------------------------------------------
 
 def _recover_partial_json(s: str) -> dict | None:
@@ -142,6 +142,10 @@ def _recover_partial_json(s: str) -> dict | None:
     except json.JSONDecodeError:
         return None
 
+
+# ---------------------------------------------------------------------------
+# Text chunking
+# ---------------------------------------------------------------------------
 
 def _chunk_text(text: str):
     """
@@ -331,7 +335,7 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
     Extract events from page text, chunking automatically for large pages.
 
     Single call for pages <= config.LLM_CHUNK_SIZE chars. For larger pages, splits into
-    overlapping chunks, merges results, and deduplicates by title.
+    overlapping chunks, merges results, and deduplicates by (title, date, time).
 
     Args:
         text: Full cleaned page text from clean_html()
@@ -356,7 +360,7 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
     print(f"\n    large page: {len(text)} chars -> {n} chunks", end='  ')
 
     all_events  = []
-    seen_titles = set()
+    seen_keys = set()
     next_page_url = None
     failed_chunks = 0
     last_error = None
@@ -370,7 +374,6 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
                                               artifact_prefix=artifact_prefix, chunk_num=i + 1, extra_hint=extra_hint)
         except Exception as e:
             # Don't let one failed chunk kill the entire page — log and continue.
-            # Common cause: "max completion tokens reached" on kimi/small models.
             log.warning(f"Chunk {i+1}/{n} failed: {e}")
             print(f"\n    chunk {i+1}/{n} failed (continuing): {str(e)[:80]}")
             failed_chunks += 1
@@ -387,15 +390,15 @@ def ask_llm(text: str, current_url: str, site_hint: str = '', retries: int = Non
             day = (ev.get('date') or '').strip()
             tm = re.sub(r'\s+', '', (ev.get('time') or '').lower()).lstrip('0')
             key = (title, day, tm)
-            if key in seen_titles:
+            if key in seen_keys:
                 continue
-            if not tm and any(k[0] == title and k[1] == day for k in seen_titles):
+            if not tm and any(k[0] == title and k[1] == day for k in seen_keys):
                 continue
-            if tm and (title, day, '') in seen_titles:
-                seen_titles.discard((title, day, ''))
+            if tm and (title, day, '') in seen_keys:
+                seen_keys.discard((title, day, ''))
                 all_events = [e for e in all_events if not ((e.get('title') or '').strip().lower() == title
                                                             and (e.get('date') or '').strip() == day and not e.get('time'))]
-            seen_titles.add(key)
+            seen_keys.add(key)
             all_events.append(ev)
 
         if is_last:
@@ -445,7 +448,7 @@ def get_driver():
     """
     Create (or return existing) headless Chrome WebDriver.
 
-    Uses local chromedriver.exe in project root to avoid network downloads.
+    Uses `chromedriver` from PATH, else /usr/bin/chromedriver (no network downloads).
     
     Thread-safe: Uses a lock to prevent concurrent driver creation.
     """

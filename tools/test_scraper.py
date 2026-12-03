@@ -1,7 +1,7 @@
 """
 tools/test_scraper.py -- CLI test harness for LLM-based event extraction
 
-Imports all fetch/LLM/site logic from llm_scrape_core. This file only
+Imports all fetch/LLM/site logic from scrape/core.py. This file only
 contains the test runner (pretty-prints results, no DB writes) and the
 CLI entry point.
 

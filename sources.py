@@ -9,8 +9,8 @@ TRIM_PATTERNS strips site-specific boilerplate (nav menus, filter sidebars,
 cookie consent walls) from cleaned HTML before it reaches the LLM.  This
 reduces token usage and speeds up local models significantly.
 
-Both scrape/core.py and server/app.py import SITES from here.
-scrape/pagination.py imports TRIM_PATTERNS from here.
+llm_scraper.py and server/app.py import SITES from here; scrape/core.py imports EVENT_FILTERS;
+scrape/pagination.py imports TRIM_PATTERNS, SITE_HINTS and LINK_FROM_TEXT.
 Adding a new site means editing only this file.
 
 SITES entry format:
@@ -540,7 +540,7 @@ SITES = {
 #
 # HOW IT WORKS
 # Each value is either:
-#   - a string: marks the END of head boilerplate (inclusive). pagination_engine.
+#   - a string: marks the END of head boilerplate (inclusive). scrape/pagination.py
 #     apply_trim() finds the first occurrence and discards everything up to and
 #     including it.
 #   - a (head, tail) tuple: head works as above; ALSO strips everything from the

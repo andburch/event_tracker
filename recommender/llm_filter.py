@@ -10,13 +10,13 @@ Powered by Groq. Two distinct LLM tasks live here:
 
 2. Rolling preference summary (maybe_update_preference_summary)
    Every SUMMARY_THRESHOLD new feedback clicks, merge the new liked/disliked
-   events into the existing preference_summary using a larger, smarter model.
+   events into the existing preference_summary.
    The summary is stored in UserProfile.preference_summary and injected into
    every scoring prompt so the model learns from user behavior over time.
 
 Models
 ------
-Both tasks call call_llm() from llm_provider, which routes to whichever model
+Both tasks call call_llm() from llm.provider, which routes to whichever model
 list is configured for the call_type ('scoring' or 'summary'). See
 config.LLM_SCORING_MODELS and the rate limiter for the actual model selection
 logic — this module no longer hardcodes model names.
@@ -46,7 +46,7 @@ def _call_with_retry(fn, *args, **kwargs):
     """
     Call fn(*args, **kwargs) with exponential backoff on rate limit errors.
 
-    Retries up to config.SCORING_MAX_RETRIES times. Delay doubles each attempt (5s, 10s, 20s).
+    Tries up to config.SCORING_MAX_RETRIES (3) times, waiting 5s then 10s between tries; the 3rd failure raises.
     Re-raises on final failure or on non-rate-limit API errors.
     """
     max_retries = config.SCORING_MAX_RETRIES
@@ -68,35 +68,6 @@ def _call_with_retry(fn, *args, **kwargs):
         except Exception as e:
             log.error(f"Unexpected error calling Groq: {e}")
             raise
-
-
-# ---------------------------------------------------------------------------
-# Profile helpers
-# ---------------------------------------------------------------------------
-
-def get_profile():
-    """
-    Return the active UserProfile row, creating a blank one if none exists.
-
-    The profile holds two text fields used in scoring:
-      taste_prompt       — Written by the user; describes their interests
-      preference_summary — AI-generated; updated from feedback history
-    """
-    from database.models import Session, UserProfile
-    session = Session()
-    try:
-        profile = session.query(UserProfile).first()
-        if not profile:
-            profile = UserProfile(
-                taste_prompt='',
-                preference_summary='',
-                feedback_count_at_last_summary=0,
-            )
-            session.add(profile)
-            session.commit()
-        return profile
-    finally:
-        session.close()
 
 
 # ---------------------------------------------------------------------------
@@ -125,9 +96,11 @@ def score_events(events: list) -> list[tuple]:
 # Batch scoring
 # ---------------------------------------------------------------------------
 
-def run_batch_scoring(session=None, rescore_all: bool = False, provider: str = None) -> None:
+def run_batch_scoring(session=None, rescore_all: bool = False, provider: str = None) -> tuple[int, int] | None:
     """
     Score future events in chunked LLM calls and write scores back to the DB.
+    Returns (events scored, events found). Returns None without scoring when there's no taste profile,
+    no API key, or no events to score. score_events.py uses this to fail loudly when nothing got scored.
 
     By default only scores events where score IS NULL (new events from the
     latest scrape). Pass rescore_all=True to re-score everything — useful
