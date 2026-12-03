@@ -9,6 +9,7 @@ GET  /health     Scraper health dashboard (yield trends, error rates)
 GET  /calendar   Monthly calendar view of events
 GET  /profile    View user taste profile and feedback history
 POST /profile    Save updated taste_prompt
+GET  /api/events Upcoming events as JSON (for the Telegram bot)
 
 Run with:
     python server/app.py
@@ -31,7 +32,7 @@ from database.models import (
 from recommender.llm_filter import score_events, get_profile, maybe_update_preference_summary
 from datetime import datetime, timedelta, date
 import calendar
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sources import SITES, SOURCE_NAMES, SOURCE_COLORS, SOURCE_URLS
 import config
 
@@ -721,6 +722,71 @@ def pin():
         session.commit()
         pinned = event.pinned
         return jsonify({'status': 'success', 'pinned': pinned})
+    finally:
+        session.close()
+
+
+API_EVENTS_MAX_LIMIT = 200
+
+
+@app.route('/api/events')
+def api_events():
+    """Upcoming events as JSON, for the Telegram bot (~/telegram-bot). Read-only.
+
+    Query parameters (all optional):
+        start, end  YYYY-MM-DD, inclusive. Always upcoming only: the floor is midnight today.
+        sort        'score' (pinned first, then score, then date) or 'date' (default)
+        q           words; every word must appear in the title, venue or description
+        limit       1..200 (default 50)
+    Bad parameters return 400 (unlike the UI, which ignores them), so a caller bug is loud.
+
+    Returns [{id, title, date, end_date, time_tba, venue, source, source_name, score, pinned, url}].
+    `date` is Phoenix local ISO time. `end_date` is always null (end dates aren't stored).
+    `time_tba` is true for the 12:34 "no time given" sentinel. `score` is null when unscored.
+    """
+    args = request.args
+    try:
+        floor = _today_start()
+        start = max(datetime.strptime(args['start'], '%Y-%m-%d'), floor) if args.get('start') else floor
+        end = (datetime.strptime(args['end'], '%Y-%m-%d').replace(hour=23, minute=59, second=59)
+               if args.get('end') else None)
+        limit = int(args.get('limit', 50))
+    except ValueError:
+        return jsonify({'error': 'start/end must be YYYY-MM-DD and limit an integer'}), 400
+    sort = args.get('sort', 'date')
+    if sort not in ('date', 'score'):
+        return jsonify({'error': "sort must be 'date' or 'score'"}), 400
+    if not 1 <= limit <= API_EVENTS_MAX_LIMIT:
+        return jsonify({'error': f'limit must be 1..{API_EVENTS_MAX_LIMIT}'}), 400
+
+    session = Session()
+    try:
+        query = session.query(Event).filter(Event.date >= start)
+        if end:
+            query = query.filter(Event.date <= end)
+        for word in (args.get('q') or '').split()[:10]:
+            like = '%' + word.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+            query = query.filter(or_(Event.title.ilike(like, escape='\\'),
+                                     Event.venue.ilike(like, escape='\\'),
+                                     Event.description.ilike(like, escape='\\')))
+        if sort == 'score':
+            # Unscored events rank as 0.5, like the web UI (score_events()).
+            query = query.order_by(Event.pinned.desc(), func.coalesce(Event.score, 0.5).desc(), Event.date)
+        else:
+            query = query.order_by(Event.date, Event.id)
+        return jsonify([{
+            'id': e.id,
+            'title': e.title,
+            'date': e.date.isoformat(),
+            'end_date': None,
+            'time_tba': _is_all_day(e.date),
+            'venue': e.venue,
+            'source': e.source,
+            'source_name': SOURCE_NAMES.get(e.source, e.source),
+            'score': e.score,
+            'pinned': bool(e.pinned),
+            'url': e.url,
+        } for e in query.limit(limit).all()])
     finally:
         session.close()
 
