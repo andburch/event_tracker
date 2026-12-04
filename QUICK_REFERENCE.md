@@ -9,7 +9,7 @@ python llm_scraper.py fibber mesa        # Scrape specific sites
 python llm_scraper.py list               # List all available sites
 python llm_scraper.py --no-purge         # Append without deleting existing events
 
-# Scoring  (MANUAL — NOT auto-triggered by scraping or profile changes)
+# Scoring  (runs daily via events-score.timer; NOT triggered by scraping or profile changes)
 python score_events.py                   # Score only events where score IS NULL
 python score_events.py --all             # Re-score every future event (after profile change)
 

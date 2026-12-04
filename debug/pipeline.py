@@ -34,7 +34,7 @@ Flow per page:
   8. DEDUP    — across-chunk dedup stats
   [interactive] "Continue to next page? [y/n]"
 
-Artifacts saved to: /tmp/debug/{source}/
+Artifacts saved to: debug_artifacts/{source}/
 
 Exit codes: 0 = all stages completed, 1 = failure
 """
@@ -43,6 +43,7 @@ import sys, os, time, json, argparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from debug import utils as u
+from scrape.pagination import absolute_next_url
 
 STAGE_ORDER = ['fetch', 'clean', 'chunk', 'llm', 'parse']
 
@@ -55,25 +56,8 @@ def build_prompt(text: str, url: str, site_hint: str, is_last_chunk: bool, extra
     return build_extraction_prompt(text, url, site_hint, is_last_chunk, extra_hint)
 
 def call_llm(prompt: str, provider: str) -> tuple[str | None, float, object | None]:
-    import config
-    from llm.provider import get_client
-    from scrape.core import EVENT_SCHEMA
-    # Debug calls go straight to the client (no rate limiter), so use the first configured model.
-    model = config.OLLAMA_SCRAPING_MODEL if provider == 'ollama' else config.LLM_SCRAPING_MODELS[0]
-    client = get_client(provider)
-    t0 = time.time()
-    try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[{'role': 'user', 'content': prompt}],
-            temperature=0.1,
-            response_format=EVENT_SCHEMA,
-        )
-        duration = time.time() - t0
-        return response.choices[0].message.content, duration, response.usage
-    except Exception as e:
-        duration = time.time() - t0
-        return None, duration, str(e)
+    """(content, duration, usage), or (None, duration, error text). See u.debug_llm_call."""
+    return u.debug_llm_call(prompt, provider)
 
 
 # ── Single page pipeline ───────────────────────────────────────────────────────
@@ -110,7 +94,7 @@ def process_page(
         # Load from saved artifact
         filename = f'page_{page_num}_raw.html'
         if not u.artifact_exists(source_label, filename):
-            u.step('FETCH', 'SKIP', f'--from used but artifact missing: /tmp/debug/{source_label}/{filename}')
+            u.step('FETCH', 'SKIP', f'--from used but artifact missing: debug_artifacts/{source_label}/{filename}')
             u.step('FETCH', 'FAIL', 'Run without --from first to generate artifacts')
             return [], None, False
         html = u.load_artifact(source_label, filename)
@@ -448,11 +432,10 @@ def run(key: str, url_override: str | None, use_selenium_override: bool | None,
                 if not ok or stop_after in ('fetch', 'clean', 'chunk'):
                     break
 
-                if next_url and not next_url.startswith('http'):
-                    print(f'\n  next_page_url is not absolute, stopping: {next_url}')
+                current_url = absolute_next_url(current_url, next_url)   # same rule as a real scrape
+                if next_url and not current_url:
+                    print(f'\n  next_page_url is not a web link, stopping: {next_url}')
                     break
-
-                current_url = next_url
 
                 if current_url and not auto:
                     resp = u.ask(f'Continue to page {page_num+1}?', 'y/n')

@@ -41,5 +41,10 @@ class PinTest(unittest.TestCase):
             self.assertEqual(self.pin(bad)[0], 400, bad)
 
 
+    def test_feedback_rejects_true_as_event_id(self):
+        r = self.client.post('/feedback', json={'event_id': True, 'interested': False})
+        self.assertEqual(r.status_code, 400)                 # before: recorded feedback for event 1
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -83,7 +83,7 @@ python score_events.py      # score
 python server/app.py        # serve at http://localhost:5000
 ```
 
-Scoring is **manual** in both setups — `llm_scraper.py` doesn't trigger it, and editing your taste profile doesn't retroactively re-score. Run `score_events.py` yourself (use `--all` after a profile change to re-score everything).
+Scoring is **separate** from scraping in both setups (on this server it runs daily via `events-score.timer`) — `llm_scraper.py` doesn't trigger it, and editing your taste profile doesn't retroactively re-score. Run `score_events.py` yourself (use `--all` after a profile change to re-score everything).
 
 ## Web Interface
 
@@ -171,7 +171,7 @@ debug_artifacts/        # live scrape artifacts (bind-mounted in Docker)
 
 **Rate limit errors (429)** — Groq free tier has per-minute (TPM) and per-day (TPD) token limits. Per-minute info is in `tools/check_groq_quota.py`, but daily token usage is only visible on `/llm-usage` (Groq doesn't expose daily tokens in API headers). Add a second Groq key as `GROQ_API_KEY_2` in `.env` to double the combined quota.
 
-**Scoring seems frozen** — scoring is manual. After scraping, run `score_events.py`. After changing your profile, run `score_events.py --all`.
+**Scoring seems frozen** — scoring is separate from scraping (daily via `events-score.timer` here). Check that timer, or run `score_events.py` yourself (with `--all` after a profile change). After changing your profile, run `score_events.py --all`.
 
 **Database locked** — only happens outside the containerized setup. The Docker setup enables SQLite WAL, which lets the web and scraper containers read/write concurrently without conflict.
 

@@ -9,11 +9,11 @@ USAGE
 -----
     python debug/clean.py <key>                                    # fetch + clean live
     python debug/clean.py <key> --page 2                          # fetch page 2
-    python debug/clean.py --file /tmp/debug/source/page_1_raw.html  # from saved artifact
+    python debug/clean.py --file debug_artifacts/source/page_1_raw.html  # from saved artifact
     python debug/clean.py --file page.html --source <key>         # --source for artifact naming
     python debug/clean.py list                                     # list all site keys
 
-Saves: /tmp/debug/{source}/page_N_cleaned.txt
+Saves: debug_artifacts/{source}/page_N_cleaned.txt
 """
 
 import sys, os, time, argparse

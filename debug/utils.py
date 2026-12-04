@@ -11,7 +11,7 @@ Provides:
   5. Validation -- JS placeholder detection, date-parse debugging
 """
 
-import os, sys
+import os, sys, time
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
@@ -251,3 +251,41 @@ def ask(prompt: str, options: str = 'y/n') -> str:
     except (EOFError, KeyboardInterrupt):
         print()
         return 'n'
+
+
+# ---------------------------------------------------------------------------
+# LLM call for the debug tools
+# ---------------------------------------------------------------------------
+
+def debug_llm_call(prompt: str, provider: str) -> tuple:
+    """One extraction call for the debug tools: (content, seconds, usage) or (None, seconds, error text).
+
+    Goes straight to the client (no rate limiter, first configured model), but with the same request settings as a
+    real scrape (llm/provider.py: reasoning_effort / max_completion_tokens; Ollama max_tokens) so results match, and it's
+    recorded in llm_calls so /llm-usage counts it against the daily token budget."""
+    import config
+    from llm.provider import get_client, _log_call
+    from scrape.core import EVENT_SCHEMA
+    ollama = provider == 'ollama'
+    model = config.OLLAMA_SCRAPING_MODEL if ollama else config.LLM_SCRAPING_MODELS[0]
+    kwargs = dict(model=model, messages=[{'role': 'user', 'content': prompt}], temperature=0.1,
+                  response_format=EVENT_SCHEMA)
+    if ollama:
+        kwargs['max_tokens'] = config.OLLAMA_MAX_TOKENS          # as llm/provider.py does for Ollama
+    else:
+        effort = getattr(config, 'LLM_REASONING_EFFORT', {}).get(model)
+        if effort:
+            kwargs['reasoning_effort'] = effort
+        if getattr(config, 'LLM_MAX_OUTPUT_TOKENS', None):
+            kwargs['max_completion_tokens'] = config.LLM_MAX_OUTPUT_TOKENS
+    t0 = time.time()
+    try:
+        response = get_client(provider).chat.completions.create(**kwargs)
+    except Exception as e:
+        return None, time.time() - t0, str(e)
+    duration = time.time() - t0
+    usage = response.usage
+    _log_call('ollama' if ollama else 'groq', model, 'scraping',
+              getattr(usage, 'prompt_tokens', None), getattr(usage, 'completion_tokens', None), duration,
+              api_key_label='ollama' if ollama else 'groq_key_1')    # get_client uses the first Groq key
+    return response.choices[0].message.content, duration, usage

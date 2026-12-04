@@ -20,7 +20,7 @@ from debug import utils as u
 
 def inspect_source(key: str):
     from sources import SITES
-    from datetime import datetime, timedelta
+    from datetime import datetime
     import requests, urllib3
 
     entry = SITES[key]
@@ -80,7 +80,7 @@ def inspect_source(key: str):
 def _compute_urls(key: str, entry: tuple) -> list[str]:
     """Return the list of URLs this source would fetch."""
     name, start_url, use_selenium, wait, max_pages, note, _color, pag = entry
-    from datetime import datetime, timedelta
+    from datetime import datetime
 
     pag_type = (pag or {}).get('type', 'llm')
 
@@ -90,16 +90,15 @@ def _compute_urls(key: str, entry: tuple) -> list[str]:
 
     elif pag_type == 'multi_month':
         url_template = pag.get('url_template', start_url)
-        from scrape.pagination import _lookahead_months
+        from scrape.pagination import _lookahead_months, month_start
+        import calendar as cal_mod
         months = _lookahead_months()
         base = datetime.now()
         urls = []
         for i in range(months):
-            d = base + timedelta(days=30 * i)
-            try:
-                urls.append(url_template.format(month=d.month, year=d.year))
-            except Exception:
-                urls.append(url_template.format(month=f'{d.month:02d}', year=d.year))
+            d = month_start(base, i)      # same months, same URL fields as scrape/pagination.py
+            urls.append(url_template.format(month=d.month, year=d.year,
+                                            month_name=cal_mod.month_name[d.month].lower()))
         return urls
 
     elif pag_type == 'url_param':

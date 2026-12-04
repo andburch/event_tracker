@@ -22,13 +22,14 @@ from scrape.core import (
     clean_html, ask_llm,
 )
 from sources import SITES
-from scrape.pagination import apply_trim
+from scrape.pagination import absolute_next_url, apply_trim
 
 
 def run_test(name, start_url, use_selenium=False, wait=5, max_pages=3,
              note='', dump=False, site_key=''):
     """
-    Run the LLM extraction loop for one site and print results.
+    Run the LLM extraction loop for one site and print results (sites with no pagination config, i.e. the LLM
+    finds the next page). Sites with a pagination type go through scrape_with_pagination instead, like a real scrape.
 
     Follows pagination until next_page_url is null or max_pages reached.
     Does NOT write to the database -- for testing and debugging only.
@@ -90,11 +91,10 @@ def run_test(name, start_url, use_selenium=False, wait=5, max_pages=3,
             all_events.extend(page_events)
             print(f"events={len(page_events)}  next={next_url or 'null'}")
 
-            if next_url and not next_url.startswith('http'):
-                print(f"    next_page_url not absolute, stopping")
+            current_url = absolute_next_url(current_url, next_url)   # same rule as a real scrape
+            if next_url and not current_url:
+                print(f"    next_page_url {next_url[:60]!r} isn't a web link, stopping")
                 break
-
-            current_url = next_url
         except Exception as e:
             print(f"\n    LLM ERROR: {e}")
             break
@@ -102,12 +102,28 @@ def run_test(name, start_url, use_selenium=False, wait=5, max_pages=3,
         if current_url:
             time.sleep(2)
 
+    print_summary(all_events, page_num, site_key)
+
+
+def print_summary(all_events, pages, site_key=''):
+    """The events found, after the same EVENT_FILTERS and look-ahead limit as a real scrape (llm_scraper.py)."""
     if site_key:
         from scrape.core import apply_event_filters
         all_events, dropped = apply_event_filters(site_key, all_events)
         if dropped:
             print(f"\n  filtered out {dropped} event(s) (EVENT_FILTERS)")
-    print(f"\n  TOTAL: {len(all_events)} events across {page_num} page(s)")
+    from scrape.core import beyond_lookahead
+    too_far = []
+    for e in all_events:
+        try:
+            if beyond_lookahead(str(e.get('date') or '')):
+                too_far.append(e)
+        except ValueError:
+            pass                    # no usable date: a real scrape skips it too, at its own date check
+    if too_far:
+        print(f"\n  {len(too_far)} event(s) start beyond the look-ahead window; a real scrape skips them")
+        all_events = [e for e in all_events if e not in too_far]
+    print(f"\n  TOTAL: {len(all_events)} events across {pages} page(s)")
     no_url = sum(1 for e in all_events if not e.get('url'))
     if no_url:
         print(f"  WARNING: {no_url}/{len(all_events)} events have no URL")
@@ -167,6 +183,18 @@ if __name__ == '__main__':
                 from scrape.feeds import show_feed
                 print(f"\n=== {name} (feed: {pag.get('format', 'rss')}) ===")
                 show_feed(key, url, pag)
+            elif pag and pag.get('type') not in (None, 'llm'):
+                # multi_month / url_param / js_button / calendar_grid: the real scrape path, minus the DB
+                from scrape.pagination import scrape_with_pagination
+                print(f"\n=== {name} (pagination: {pag['type']}; no DB writes) ===")
+                try:
+                    events, warnings = scrape_with_pagination(key, name, url, use_sel, wait, max_pages, pag)
+                except Exception as e:       # one broken source mustn't stop 'all'
+                    print(f"  SCRAPE ERROR: {e}")
+                else:
+                    for w in warnings:
+                        print(f"  WARNING: {w}")
+                    print_summary(events, '?', site_key=key)
             else:
                 run_test(name, url, use_sel, wait, max_pages, note, dump=dump, site_key=key)
             if key != keys[-1]:

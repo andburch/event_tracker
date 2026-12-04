@@ -15,7 +15,7 @@ USAGE
     python debug/fetch.py list                     # list all site keys
     python debug/fetch.py <key> --no-save          # don't write artifact
 
-Saves: /tmp/debug/{source}/page_N_raw.html
+Saves: debug_artifacts/{source}/page_N_raw.html
 """
 
 import sys, os, time, argparse
@@ -126,7 +126,7 @@ def main():
     parser.add_argument('--page', type=int, default=1,
                         help='Page number for artifact filename (default: 1)')
     parser.add_argument('--no-save', action='store_true',
-                        help="Don't save artifact to /tmp/debug/")
+                        help="Don't save artifact to debug_artifacts/")
     args = parser.parse_args()
 
     if args.key == 'list' or (not args.key and not args.url):

@@ -6,7 +6,7 @@ Run directly on host: python3 debug/collect_artifacts.py
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sources import SITES
+from sources import SITES, resolve_url
 from scrape.core import fetch_requests, fetch_selenium, close_driver, clean_html
 from debug import utils as u
 
@@ -14,6 +14,7 @@ skip_existing = '--force' not in sys.argv
 
 for key, entry in SITES.items():
     name, url, use_selenium, wait, max_pages, note, _color, _pag = entry
+    url = resolve_url(url)      # fill {today}, {until}, ... like a real scrape
 
     artifact = os.path.join(u.DEBUG_DIR, key, 'page_1_cleaned.txt')
     if skip_existing and os.path.exists(artifact):

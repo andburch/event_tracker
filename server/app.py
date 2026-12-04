@@ -385,7 +385,7 @@ def feedback():
     # Validate input
     if event_id is None:
         return jsonify({'status': 'error', 'message': 'event_id is required'}), 400
-    if not isinstance(event_id, int):
+    if not isinstance(event_id, int) or isinstance(event_id, bool):   # JSON true is an int in Python
         return jsonify({'status': 'error', 'message': 'event_id must be an integer'}), 400
     if interested is None:
         return jsonify({'status': 'error', 'message': 'interested is required'}), 400

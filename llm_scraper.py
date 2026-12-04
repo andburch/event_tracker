@@ -220,18 +220,15 @@ def scrape_and_save(
             missing_venue += 1
 
         # Handle date range events: if start is past but end is future, use today
-        end_date_str = ev.get('end_date')
+        # Same parsing as event_start() (_day: the first 10 characters), so an end date with a time
+        # ('2026-12-20T17:00') still counts.
+        end_dt = _day(ev.get('end_date'))
         is_ongoing = False
-        if end_date_str:
-            try:
-                end_dt = datetime.strptime(end_date_str.strip(), '%Y-%m-%d')
-                if event_dt < today and end_dt >= today:
-                    # Currently running: show it today, keeping its time (or the
-                    # 12:34 "no time" sentinel) instead of a fake midnight start.
-                    event_dt = today.replace(hour=event_dt.hour, minute=event_dt.minute)
-                    is_ongoing = True
-            except ValueError:
-                pass
+        if end_dt and event_dt < today and end_dt >= today:
+            # Currently running: show it today, keeping its time (or the
+            # 12:34 "no time" sentinel) instead of a fake midnight start.
+            event_dt = today.replace(hour=event_dt.hour, minute=event_dt.minute)
+            is_ongoing = True
 
         # Skip past events (before today), unless it's an ongoing event
         if event_dt < today and not is_ongoing:

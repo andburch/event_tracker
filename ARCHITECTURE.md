@@ -187,7 +187,7 @@ python score_events.py [--all]
 
 ## Intentional Decisions
 
-- **Scoring is manual.** `llm_scraper.py` doesn't call `run_batch_scoring()`, and profile edits don't retroactively rescore. Keeps scrape-path and scoring-path rate-limit issues from cascading.
+- **Scoring is separate** (its own daily timer, `events-score.timer`). `llm_scraper.py` doesn't call `run_batch_scoring()`, and profile edits don't retroactively rescore. Keeps scrape-path and scoring-path rate-limit issues from cascading.
 - **No `max_tokens` on Groq calls.** Groq validates `prompt + max_tokens ≤ TPM` before running. We can't know prompt size upfront, so any fixed value risks truncation (too low) or TPM rejection (too high). Ollama is exempt — it has no TPM and needs `OLLAMA_MAX_TOKENS=16384` explicitly because its default is too small.
 - **Sentinel time `12:34`** marks events with no specified time. Used throughout date logic; no real event would ever land on exactly this minute.
 - **All scraper config in `sources.py`** (both `SITES` and `TRIM_PATTERNS`). Avoids custom-code sprawl per-site; keeps per-site config reviewable at a glance.

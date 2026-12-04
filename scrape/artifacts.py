@@ -24,10 +24,11 @@ ARTIFACT_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 
 def prepare_source_dir(key: str) -> str:
-    """mkdir debug_artifacts/{key}/ and remove stale page_* files from prior runs."""
+    """mkdir debug_artifacts/{key}/ and remove stale page_* and feed_* files from prior runs."""
     path = os.path.join(ARTIFACT_ROOT, key)
     os.makedirs(path, exist_ok=True)
-    for stale in glob.glob(os.path.join(path, 'page_*')):
+    stale_files = glob.glob(os.path.join(path, 'page_*')) + glob.glob(os.path.join(path, 'feed_*'))
+    for stale in stale_files:
         try:
             os.remove(stale)
         except OSError:

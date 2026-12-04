@@ -98,7 +98,7 @@ Set to `None` if the page opens directly with events (no boilerplate).
 
 ```bash
 python llm_scraper.py <key>              # Scrape one site
-python score_events.py                   # Score unscored events (manual, not automatic)
+python score_events.py                   # Score unscored events (also runs daily: events-score.timer)
 python score_events.py --all             # Re-score all future events (after profile edits)
 python tools/test_scraper.py <key>       # Test without DB writes
 python tools/test_scraper.py <key> --dump # See raw HTML the LLM receives

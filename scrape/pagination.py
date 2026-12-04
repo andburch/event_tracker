@@ -30,6 +30,7 @@ See HOW_TO_ADD_SCRAPERS.md for detailed examples.
 """
 
 import re, time, calendar as cal_mod
+from urllib.parse import urldefrag, urljoin
 from datetime import datetime, timedelta
 from selenium.webdriver.common.by import By
 from scrape.core import (
@@ -41,6 +42,23 @@ from scrape.relink import relink
 import logging
 
 log = logging.getLogger(__name__)
+
+
+def absolute_next_url(page_url: str, next_url: str | None) -> str | None:
+    """The LLM's next_page_url as a full http(s) URL, or None to stop. A relative link ('/events?page=2',
+    '?page=2') is resolved against the page it came from; anything else (javascript:, mailto:, '#') stops.
+    max_pages and the visited-URL loop check still apply."""
+    if not next_url:
+        return None
+    absolute, _fragment = urldefrag(urljoin(page_url, next_url.strip()))   # '#events' is the same page
+    return absolute if absolute.startswith(('http://', 'https://')) else None
+
+
+def month_start(base: datetime, months_ahead: int) -> datetime:
+    """The 1st of the calendar month `months_ahead` after `base`'s month (Jan 31 + 1 -> Feb 1).
+    Stepping by whole calendar months, not 30 days, so no month is skipped or fetched twice."""
+    index = base.year * 12 + (base.month - 1) + months_ahead
+    return datetime(index // 12, index % 12 + 1, 1)
 
 
 def _lookahead_months() -> int:
@@ -108,7 +126,7 @@ def _paginate_multi_month(
 
     base_date = datetime.now()
     for i in range(months):
-        month_date = base_date + timedelta(days=30 * i)
+        month_date = month_start(base_date, i)
         url = url_template.format(
             month=month_date.month, year=month_date.year,
             month_name=cal_mod.month_name[month_date.month].lower(),
@@ -281,7 +299,7 @@ def _paginate_calendar_grid(
     
     base_date = datetime.now()
     for i in range(months):
-        month_date = base_date + timedelta(days=30 * i)
+        month_date = month_start(base_date, i)
         url = url_template.format(month=month_date.month, year=month_date.year)
         
         print(f"  Month {i+1}: {url}")
@@ -437,9 +455,9 @@ def scrape_with_pagination(
                     'duration': round(time.time() - page_t0, 1),
                 })
 
-                if next_url and not next_url.startswith('http'):
-                    break
-                current_url = next_url
+                current_url = absolute_next_url(current_url, next_url)
+                if next_url and not current_url:
+                    print(f"    next_page_url {next_url[:60]!r} isn't a web link, stopping")
                 if current_url:
                     time.sleep(2)
 

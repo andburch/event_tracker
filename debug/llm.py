@@ -8,15 +8,15 @@ and which events would be dropped in production due to unparseable dates.
 USAGE
 -----
     python debug/llm.py <key>                                       # fetch+clean+chunk → send chunk 1
-    python debug/llm.py --file /tmp/debug/source/page_1_chunk_1.txt --source <key>
+    python debug/llm.py --file debug_artifacts/source/page_1_chunk_1.txt --source <key>
     python debug/llm.py --file chunk.txt --source test --dry-run    # show prompt only, no API call
     python debug/llm.py --file chunk.txt --source test --provider ollama
     python debug/llm.py --file chunk.txt --source test --provider both  # compare groq + ollama
     python debug/llm.py --file chunk.txt --source test --chunk 2   # mark as chunk 2 (not last)
     python debug/llm.py list                                        # list all site keys
 
-Saves: /tmp/debug/{source}/page_N_chunk_M_prompt.txt
-       /tmp/debug/{source}/page_N_chunk_M_response.json
+Saves: debug_artifacts/{source}/page_N_chunk_M_prompt.txt
+       debug_artifacts/{source}/page_N_chunk_M_response.json
 """
 
 import sys, os, time, json, argparse
@@ -31,30 +31,15 @@ def build_prompt(text: str, url: str, site_hint: str, is_last_chunk: bool, extra
     return build_extraction_prompt(text, url, site_hint, is_last_chunk, extra_hint)
 
 def call_llm(prompt: str, provider: str, source_label: str) -> tuple[str | None, float, object | None]:
-    """Call LLM and return (content, duration, usage). content=None on error."""
+    """Call LLM and return (content, duration, usage). content=None on error. See u.debug_llm_call."""
     import config
-    from llm.provider import get_client
-    from scrape.core import EVENT_SCHEMA
-
-    # Debug calls go straight to the client (no rate limiter), so use the first configured model.
     model = config.OLLAMA_SCRAPING_MODEL if provider == 'ollama' else config.LLM_SCRAPING_MODELS[0]
-    client = get_client(provider)
-
     print(f'  Calling {provider} / {model} ...')
-    t0 = time.time()
-    try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[{'role': 'user', 'content': prompt}],
-            temperature=0.1,
-            response_format=EVENT_SCHEMA,
-        )
-        duration = time.time() - t0
-        return response.choices[0].message.content, duration, response.usage
-    except Exception as e:
-        duration = time.time() - t0
-        u.step('LLM', 'FAIL', f'{u.fmt_time(duration)} — {e}')
+    content, duration, usage_or_error = u.debug_llm_call(prompt, provider)
+    if content is None:
+        u.step('LLM', 'FAIL', f'{u.fmt_time(duration)} — {usage_or_error}')
         return None, duration, None
+    return content, duration, usage_or_error
 
 
 def show_events(events: list, next_url: str | None):

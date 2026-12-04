@@ -9,11 +9,11 @@ USAGE
 -----
     python debug/chunk.py <key>                                      # fetch + clean + chunk
     python debug/chunk.py <key> --page 2                            # page 2
-    python debug/chunk.py --file /tmp/debug/source/page_1_cleaned.txt
+    python debug/chunk.py --file debug_artifacts/source/page_1_cleaned.txt
     python debug/chunk.py --file text.txt --chunk-size 8000 --overlap 500
     python debug/chunk.py list                                       # list all site keys
 
-Saves: /tmp/debug/{source}/page_N_chunk_M.txt  (one file per chunk)
+Saves: debug_artifacts/{source}/page_N_chunk_M.txt  (one file per chunk)
 """
 
 import sys, os, argparse
